@@ -74,3 +74,23 @@ missing_log:
 conflict:
     retry: 'Os mesmos dados estavam a ser alterados ao mesmo tempo. Tente novamente.'
     committed: 'Parte do pedido foi guardada antes do conflito. Recarregue antes de tentar novamente.'
+settings:
+    label: "Ferramentas de tradução"
+    intro: "Chaves e limites da tradução automática. Os campos vazios usam a configuração do bundle e as variáveis de ambiente."
+    secret_help: "Guardada cifrada. Deixe vazio para manter a chave guardada; apague-a para voltar a usar a variável de ambiente."
+    deepl_auth_key: "Chave da API DeepL"
+    deepl_endpoint: "Plano DeepL"
+    deepl_endpoint_help: "O endpoint deve corresponder ao plano da chave."
+    deepl_endpoint_pro: "DeepL Pro (api.deepl.com)"
+    deepl_endpoint_free: "DeepL Free (api-free.deepl.com)"
+    google_translate_api_key: "Chave da API Google Translate"
+    libretranslate_base_url: "URL do servidor LibreTranslate"
+    libretranslate_base_url_help: "O seu host deve constar de libretranslate_allowed_hosts."
+    libretranslate_api_key: "Chave da API LibreTranslate"
+    libretranslate_api_key_help: "Guardada cifrada. Deixe vazio para manter a chave guardada; apague-a para voltar a usar libretranslate_api_key da configuração do bundle."
+    machine_translation_http_timeout: "Tempo limite HTTP (segundos)"
+    machine_translation_min_interval_ms: "Pausa mínima entre pedidos (ms)"
+    machine_translation_max_requests_per_run: "Máximo de textos por execução de fill-missing"
+    machine_translation_max_requests_per_run_help: "0 significa sem limite."
+    overrides_cache_ttl: "Duração da cache dos textos do site (segundos)"
+    overrides_max_length: "Máximo de caracteres por texto do site"

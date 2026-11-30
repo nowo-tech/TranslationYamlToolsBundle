@@ -16,6 +16,8 @@ use Nowo\TranslationYamlToolsBundle\Service\TranslationDefaultLocaleResolver;
 use Nowo\TranslationYamlToolsBundle\Service\TranslationYamlCatalog;
 use Nowo\TranslationYamlToolsBundle\Service\TranslationYamlFileHandler;
 use Nowo\TranslationYamlToolsBundle\Service\YamlArraySorter;
+use Nowo\TranslationYamlToolsBundle\Settings\TranslationYamlToolsConfig;
+use Nowo\TranslationYamlToolsBundle\Tests\Fixtures\Settings\MutableConfigProvider;
 use Nowo\TranslationYamlToolsBundle\Tests\Fixtures\StubMachineTranslator;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
@@ -923,6 +925,38 @@ final class TranslationYamlCommandsTest extends TestCase
         ], ['decorated' => false]);
         self::assertSame(1, $exit);
         self::assertStringContainsString('machine_translation_max_requests_per_run', $tester->getDisplay());
+    }
+
+    public function testFillMissingReadsMaxRequestsPerRunFromTheSettingsPortOnEveryRun(): void
+    {
+        $project = sys_get_temp_dir() . '/tyt_cmd_fm_maxreq_port_' . uniqid();
+        $deps    = $this->createDeps($project, [
+            'messages.en.yaml' => "a: one\nb: two\nc: three\n",
+        ]);
+        $provider = new MutableConfigProvider(new TranslationYamlToolsConfig(maxRequestsPerRun: 2));
+        $cmd      = new TranslationYamlFillMissingCommand(
+            $deps['catalog'],
+            $deps['paths'],
+            new TranslationYamlFileHandler(),
+            new TranslationDefaultLocaleResolver($deps['bag']),
+            new DotKeyTreeAnalyzer(),
+            new YamlArraySorter(),
+            new StubMachineTranslator(),
+            null,
+            4,
+            'google',
+            false,
+            0,
+            $provider,
+        );
+        $this->bind($cmd);
+        $tester = new CommandTester($cmd);
+        self::assertSame(1, $tester->execute(['--domain' => 'messages', '--target-locale' => 'es'], ['decorated' => false]));
+        self::assertStringContainsString('machine_translation_max_requests_per_run is 2', $tester->getDisplay());
+
+        // Same command instance (kept-alive worker / long console process): the new limit applies to the next run.
+        $provider->config = new TranslationYamlToolsConfig(maxRequestsPerRun: 0);
+        self::assertSame(0, $tester->execute(['--domain' => 'messages', '--target-locale' => 'es'], ['decorated' => false]));
     }
 
     public function testDomainsFoundLineShowsNone(): void

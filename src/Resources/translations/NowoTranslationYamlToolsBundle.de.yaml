@@ -74,3 +74,23 @@ missing_log:
 conflict:
     retry: 'Dieselben Daten wurden gleichzeitig geändert. Bitte erneut versuchen.'
     committed: 'Ein Teil der Anfrage wurde vor dem Konflikt gespeichert. Bitte neu laden, bevor du es erneut versuchst.'
+settings:
+    label: "Übersetzungswerkzeuge"
+    intro: "Schlüssel und Grenzen der maschinellen Übersetzung. Leere Felder verwenden die Bundle-Konfiguration und Umgebungsvariablen."
+    secret_help: "Wird verschlüsselt gespeichert. Leer lassen, um den gespeicherten Schlüssel zu behalten; löschen, um wieder die Umgebungsvariable zu verwenden."
+    deepl_auth_key: "DeepL-API-Schlüssel"
+    deepl_endpoint: "DeepL-Tarif"
+    deepl_endpoint_help: "Der Endpunkt muss zum Tarif des Schlüssels passen."
+    deepl_endpoint_pro: "DeepL Pro (api.deepl.com)"
+    deepl_endpoint_free: "DeepL Free (api-free.deepl.com)"
+    google_translate_api_key: "Google-Translate-API-Schlüssel"
+    libretranslate_base_url: "LibreTranslate-Server-URL"
+    libretranslate_base_url_help: "Der Host muss in libretranslate_allowed_hosts stehen."
+    libretranslate_api_key: "LibreTranslate-API-Schlüssel"
+    libretranslate_api_key_help: "Wird verschlüsselt gespeichert. Leer lassen, um den gespeicherten Schlüssel zu behalten; löschen, um wieder libretranslate_api_key aus der Bundle-Konfiguration zu verwenden."
+    machine_translation_http_timeout: "HTTP-Zeitlimit (Sekunden)"
+    machine_translation_min_interval_ms: "Mindestabstand zwischen Anfragen (ms)"
+    machine_translation_max_requests_per_run: "Maximale Texte pro fill-missing-Lauf"
+    machine_translation_max_requests_per_run_help: "0 bedeutet unbegrenzt."
+    overrides_cache_ttl: "Cache-Dauer der Seitentexte (Sekunden)"
+    overrides_max_length: "Maximale Zeichen pro Seitentext"

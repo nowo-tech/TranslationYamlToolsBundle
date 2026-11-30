@@ -20,6 +20,7 @@ services:
             $sanitizer: '@Nowo\TranslationYamlToolsBundle\TextOverride\Html\TranslationOverrideHtmlSanitizerInterface'
             $logger: '@?logger'
             $cacheTtl: '%nowo_translation_yaml_tools.overrides.cache_ttl%'
+            $config: '@Nowo\TranslationYamlToolsBundle\Settings\TranslationYamlToolsConfigProviderInterface'
 
     Nowo\TranslationYamlToolsBundle\TextOverride\TranslationOverrideProviderInterface:
         alias: Nowo\TranslationYamlToolsBundle\TextOverride\TranslationOverrides

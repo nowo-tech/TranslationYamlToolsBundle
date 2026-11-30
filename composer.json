@@ -57,6 +57,7 @@
         "doctrine/orm": "^3.7",
         "friendsofphp/php-cs-fixer": "^3.0",
         "igor-php/igor-php": "^0.10.0 || ^0.11.0",
+        "nowo-tech/instance-settings-bundle": "^1.25",
         "nowo-tech/phpstan-frankenphp": "^1.0",
         "phpstan/extension-installer": "^1.4",
         "phpstan/phpstan": "^2.0",
@@ -71,8 +72,12 @@
         "symfony/messenger": "^7.4 || ^8.0",
         "symfony/security-csrf": "^7.4 || ^8.0",
         "symfony/twig-bundle": "^7.4 || ^8.0",
+        "symfony/var-dumper": "^7.4 || ^8.0",
         "symfony/var-exporter": "^7.4 || ^8.0",
         "vincentlanglet/twig-cs-fixer": "^4.0"
+    },
+    "conflict": {
+        "nowo-tech/instance-settings-bundle": "<1.25"
     },
     "autoload": {
         "psr-4": {
@@ -146,6 +151,7 @@
         "symfony/twig-bundle": "Required for missing_translation_log.web_ui and overrides.web_ui (HTML pages; their forms are Symfony Form types)",
         "symfony/security-csrf": "Required for the CSRF protection of the Web UI forms (with framework.csrf_protection)",
         "symfony/html-sanitizer": "Recommended with overrides: keeps safe inline markup (links, emphasis) in operator texts; without it every tag is stripped",
-        "symfony/messenger": "Optional: missing_translation_log.async_persist dispatches MissingTranslationBufferMessage; route it to an async transport to avoid in-process DB writes after flush"
+        "symfony/messenger": "Optional: missing_translation_log.async_persist dispatches MissingTranslationBufferMessage; route it to an async transport to avoid in-process DB writes after flush",
+        "nowo-tech/instance-settings-bundle": "Serve the DeepL / Google / LibreTranslate keys (encrypted secrets), endpoints, timeouts and limits from the database at runtime (runtime_settings.source: instance_settings, REQ-RUNTIME-004)"
     }
 }

@@ -13,9 +13,9 @@ use Nowo\TranslationYamlToolsBundle\MachineTranslation\MachineTranslatorInterfac
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use RuntimeException;
 use Symfony\Component\HttpClient\MockHttpClient;
 use Symfony\Component\HttpClient\Response\MockResponse;
-use Symfony\Contracts\HttpClient\Exception\TransportExceptionInterface;
 use Symfony\Contracts\HttpClient\ResponseInterface;
 
 /**
@@ -57,8 +57,10 @@ final class MachineTranslatorTimeoutTest extends TestCase
         try {
             $translator->translate('Hello', 'en', 'es');
             self::fail('A timed-out request must not return a translation.');
-        } catch (TransportExceptionInterface $e) {
+        } catch (RuntimeException $e) {
+            // 1.20: transport errors are rethrown with the configured secrets redacted and no previous exception.
             self::assertStringContainsString('timeout', $e->getMessage());
+            self::assertNull($e->getPrevious());
         }
 
         self::assertSame(2.5, $sentOptions['timeout'] ?? null);

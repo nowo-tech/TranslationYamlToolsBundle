@@ -50,7 +50,7 @@ final class TranslationOverrideEntityAndMetadataTest extends TestCase
         self::assertSame('app_override', $metadata->getTableName());
         $constraints = $metadata->table['uniqueConstraints'] ?? [];
         self::assertCount(1, $constraints);
-        self::assertSame(['locale', 'domain', 'message_key'], array_values($constraints)[0]['columns']);
+        self::assertSame(['locale', 'domain', 'message_key'], array_values($constraints)[0]['columns'] ?? null);
 
         $other = $this->createMock(ClassMetadata::class);
         $other->method('getName')->willReturn(stdClass::class);

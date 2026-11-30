@@ -7,6 +7,7 @@ namespace Nowo\TranslationYamlToolsBundle\TextOverride\Controller;
 use Nowo\TranslationYamlToolsBundle\Form\TranslationOverrideFilterType;
 use Nowo\TranslationYamlToolsBundle\Form\TranslationOverrideResetType;
 use Nowo\TranslationYamlToolsBundle\Form\TranslationOverrideTextsType;
+use Nowo\TranslationYamlToolsBundle\Settings\TranslationYamlToolsConfigProviderInterface;
 use Nowo\TranslationYamlToolsBundle\TextOverride\EditableTranslationKeys;
 use Nowo\TranslationYamlToolsBundle\TextOverride\TranslationOverrideEditor;
 use Nowo\TranslationYamlToolsBundle\TextOverride\TranslationOverrides;
@@ -31,6 +32,7 @@ use function assert;
 use function count;
 use function implode;
 use function is_scalar;
+use function max;
 use function strtoupper;
 
 /**
@@ -71,6 +73,7 @@ final class TranslationOverrideController extends AbstractController
         private readonly array $accessRoles = ['ROLE_ADMIN'],
         private readonly bool $allowUnauthenticated = false,
         private readonly int $maxLength = 5000,
+        private readonly ?TranslationYamlToolsConfigProviderInterface $config = null,
     ) {
     }
 
@@ -161,11 +164,13 @@ final class TranslationOverrideController extends AbstractController
         $texts          = $this->editor->currentTexts($domain, $key);
         $locales        = $this->editor->locales();
         $errors         = [];
+        // 1.20 (REQ-RUNTIME-004): read once per request from the settings port.
+        $maxLength = $this->maxLength();
 
         $form = $this->formFactory()->createNamed('texts', TranslationOverrideTextsType::class, $texts, [
             'action'        => $this->generateUrl('nowo_translation_yaml_tools_overrides_edit', ['key' => $ref]),
             'locales'       => $locales,
-            'max_length'    => $this->maxLength,
+            'max_length'    => $maxLength,
             'csrf_token_id' => $this->csrfId('edit', $ref),
         ]);
         $form->handleRequest($request);
@@ -181,8 +186,8 @@ final class TranslationOverrideController extends AbstractController
             foreach ($locales as $locale) {
                 $value          = $form->get($locale)->getData();
                 $texts[$locale] = is_scalar($value) ? (string) $value : '';
-                if (mb_strlen($texts[$locale]) > $this->maxLength) {
-                    $errors[$locale] = $this->t('overrides.error.too_long', ['%max%' => $this->maxLength]);
+                if (mb_strlen($texts[$locale]) > $maxLength) {
+                    $errors[$locale] = $this->t('overrides.error.too_long', ['%max%' => $maxLength]);
                     $form->get($locale)->addError(new FormError($errors[$locale]));
                 }
             }
@@ -218,7 +223,7 @@ final class TranslationOverrideController extends AbstractController
             'texts'          => $texts,
             'shipped'        => $shipped,
             'errors'         => $errors,
-            'max_length'     => $this->maxLength,
+            'max_length'     => $maxLength,
             'overridden'     => $overridden,
             'form'           => $formView,
             'reset_form'     => $resetView,
@@ -322,5 +327,13 @@ final class TranslationOverrideController extends AbstractController
         }
 
         return $this->getUser()?->getUserIdentifier();
+    }
+
+    /**
+     * Maximum characters per override text: the settings port (clamped to [1, 1000000]), else the constructor value.
+     */
+    private function maxLength(): int
+    {
+        return $this->config?->current()->overridesMaxLength() ?? max(1, $this->maxLength);
     }
 }

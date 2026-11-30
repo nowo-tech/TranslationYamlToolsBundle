@@ -3,6 +3,7 @@
 ## Table of contents
 
 - [Unreleased](#unreleased)
+- [To 1.20.0](#to-1200)
 - [To 1.19.0](#to-1190)
 - [To 1.18.4](#to-1184)
 - [To 1.18.3](#to-1183)
@@ -72,6 +73,55 @@
   - [Twig-CS-Fixer (maintainers)](#twig-cs-fixer-maintainers)
 
 ## Unreleased
+
+## To 1.20.0
+
+From **1.19.0**:
+
+```bash
+composer update nowo-tech/translation-yaml-tools-bundle
+```
+
+Nothing is required: without new configuration the bundle reads the same configuration and environment variables as 1.19 (REQ-RUNTIME-004, [Runtime settings](CONFIGURATION.md#runtime-settings-req-runtime-004)).
+
+Behaviour changes to check:
+
+- **Exceptions from the backends.** Any client failure (transport error or other throwable) or a non-2xx answer from DeepL, Google or LibreTranslate is now a `RuntimeException` whose message has every configured key replaced by `[redacted]`, and it carries no previous exception. Code that caught `Symfony\Contracts\HttpClient\Exception\TransportExceptionInterface` around `MachineTranslatorInterface::translate()` should catch `RuntimeException` instead (Symfony's `TransportException` also extends it). `fill-missing` is not affected.
+- **Key validation.** A key must be 1–512 printable characters without spaces (surrounding whitespace is trimmed). A key that does not match is refused before any request, so a stray inner space or newline in `.env` now fails with "API key is invalid" instead of a 403 from the provider.
+- **DeepL endpoint validation.** `deepl_endpoint` must be an absolute `http(s)` URL without credentials or fragment. Otherwise DeepL calls fail with "DeepL endpoint is not an absolute http(s) URL".
+- **Unset key variables.** `DEEPL_AUTH_KEY` and `GOOGLE_TRANSLATE_API_KEY` are read with `env(default::…)`. An unset variable no longer stops the machine-translation services from being built. It is reported as a missing key when that backend is used.
+- **Clamped ranges.** Values beyond these bounds are now clamped. `Configuration` has no upper bound for the first three, so a larger configured value is silently lowered.
+
+  | Setting | Allowed range |
+  |---------|---------------|
+  | `machine_translation_max_requests_per_run` | at most 1,000,000 |
+  | `overrides.cache_ttl` | at most 31,536,000 s (one year) |
+  | `overrides.max_length` | 1 to 1,000,000 |
+  | `machine_translation_http_timeout` | 1 to 300 |
+  | `machine_translation_min_interval_ms` | 0 to 60,000 |
+- **LibreTranslate URL and network (REQ-RUNTIME-004 rule 8).** Nothing changes for the configured `libretranslate_base_url`. It is trusted as in 1.19, so a self-hosted `http://libretranslate:5000` with `libretranslate_allow_http: true` keeps working without new switches. The stricter rules apply only when Instance Settings or a host provider serves a *different* URL:
+  - it must be an origin plus a plain path;
+  - it must use the default port, unless `libretranslate_allow_custom_port` is set;
+  - its requests go through `NoPrivateNetworkHttpClient`, unless `libretranslate_allow_private_network` is set.
+
+  Both switches are env-only literal booleans.
+- **Redirects.** DeepL, Google and LibreTranslate requests no longer follow redirects (`max_redirects: 0`). A 3xx answer fails like any other non-2xx answer. A base URL or endpoint that redirects (for example `http://` to `https://`, or a missing trailing path) is a misconfiguration: point the setting at the final URL.
+- **Profiler.** Since 1.20 the bundle's objects keep keys out of dumps. Symfony's HTTP client profiler panel in dev still records outgoing requests, keys included, so do not use real keys with the profiler enabled.
+- **LibreTranslateBaseUrlGuard.** `assertAllowed()` has a new `$strict` flag (default `false`: the 1.19 checks). It checks userinfo first, and its messages no longer quote the URL.
+- **DeepL endpoint from a provider.** A host provider (or Instance Settings) can only select an official DeepL URL or exactly the configured `deepl_endpoint`. Anything else is refused before a request is sent.
+- **Instance Settings floor.** `composer.json` now declares `conflict: nowo-tech/instance-settings-bundle <1.25`.
+- **Constructors.** `DeeplMachineTranslator`, `GoogleTranslateMachineTranslator`, `LibreTranslateMachineTranslator`, `ThrottledMachineTranslator`, `TranslationYamlFillMissingCommand`, `TranslationOverrides` and `TranslationOverrideController` take an optional last argument, `?TranslationYamlToolsConfigProviderInterface $config`. With it, the scalar arguments are ignored. Code that builds these classes by hand keeps working unchanged.
+
+Optional, to serve the settings from the database:
+
+```yaml
+# config/packages/nowo_translation_yaml_tools.yaml (nowo-tech/instance-settings-bundle registered)
+nowo_translation_yaml_tools:
+    runtime_settings:
+        source: instance_settings
+```
+
+Or alias `Nowo\TranslationYamlToolsBundle\Settings\TranslationYamlToolsConfigProviderInterface` to your own provider.
 
 ## To 1.19.0
 

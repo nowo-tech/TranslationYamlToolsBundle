@@ -6,6 +6,7 @@ namespace Nowo\TranslationYamlToolsBundle\TextOverride;
 
 use Nowo\TransactionContract\TransientStorageFailure;
 use Nowo\TranslationYamlToolsBundle\Concurrency\TranslationYamlToolsWriteUnit;
+use Nowo\TranslationYamlToolsBundle\Settings\TranslationYamlToolsConfigProviderInterface;
 use Nowo\TranslationYamlToolsBundle\TextOverride\Entity\TranslationOverride;
 use Nowo\TranslationYamlToolsBundle\TextOverride\Html\TranslationOverrideHtmlSanitizerInterface;
 use Nowo\TranslationYamlToolsBundle\TextOverride\Repository\TranslationOverrideRepository;
@@ -14,6 +15,8 @@ use Symfony\Contracts\Cache\CacheInterface;
 use Symfony\Contracts\Cache\ItemInterface;
 use Symfony\Contracts\Service\ResetInterface;
 use Throwable;
+
+use function max;
 
 /**
  * Read / write side of operator text overrides ({@see TranslationOverride}).
@@ -43,6 +46,7 @@ class TranslationOverrides implements TranslationOverrideProviderInterface, Rese
         private readonly TranslationOverrideHtmlSanitizerInterface $sanitizer,
         private readonly ?LoggerInterface $logger = null,
         private readonly int $cacheTtl = self::DEFAULT_CACHE_TTL,
+        private readonly ?TranslationYamlToolsConfigProviderInterface $config = null,
     ) {
     }
 
@@ -61,7 +65,8 @@ class TranslationOverrides implements TranslationOverrideProviderInterface, Rese
             /** @var array<string, array<string, array<string, string>>> $map */
             $map = $this->cache->get(self::CACHE_KEY, function (ItemInterface $item): array {
                 // Writes outside this service (SQL, restores) skip invalidate(): the TTL bounds staleness.
-                $item->expiresAfter($this->cacheTtl);
+                // 1.20 (REQ-RUNTIME-004): the TTL is read from the settings port each time the map is rebuilt.
+                $item->expiresAfter($this->config?->current()->overridesCacheTtl() ?? max(0, $this->cacheTtl));
 
                 return $this->sanitizeMap($this->repository->loadMap());
             });
