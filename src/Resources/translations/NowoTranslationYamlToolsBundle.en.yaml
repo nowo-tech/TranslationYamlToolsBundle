@@ -74,3 +74,22 @@ missing_log:
 conflict:
     retry: 'The same data was being changed at the same time. Try again.'
     committed: 'Part of the request was saved before a conflict. Reload before trying again.'
+settings:
+    label: "Translation tools"
+    intro: "Machine-translation keys and limits. Empty fields use the bundle configuration and environment variables."
+    secret_help: "Stored encrypted. Leave empty to keep the stored key; clear it to use the environment variable again."
+    deepl_auth_key: "DeepL API key"
+    deepl_endpoint: "DeepL plan"
+    deepl_endpoint_help: "The endpoint must match the plan of the key."
+    deepl_endpoint_pro: "DeepL Pro (api.deepl.com)"
+    deepl_endpoint_free: "DeepL Free (api-free.deepl.com)"
+    google_translate_api_key: "Google Translate API key"
+    libretranslate_base_url: "LibreTranslate server URL"
+    libretranslate_base_url_help: "Its host must be listed in libretranslate_allowed_hosts."
+    libretranslate_api_key: "LibreTranslate API key"
+    machine_translation_http_timeout: "HTTP timeout (seconds)"
+    machine_translation_min_interval_ms: "Minimum delay between requests (ms)"
+    machine_translation_max_requests_per_run: "Maximum strings per fill-missing run"
+    machine_translation_max_requests_per_run_help: "0 means no limit."
+    overrides_cache_ttl: "Site texts cache lifetime (seconds)"
+    overrides_max_length: "Maximum characters per site text"

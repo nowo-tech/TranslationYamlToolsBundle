@@ -5,7 +5,12 @@ declare(strict_types=1);
 namespace Nowo\TranslationYamlToolsBundle\MachineTranslation;
 
 use InvalidArgumentException;
+use Nowo\TranslationYamlToolsBundle\Settings\TranslationYamlToolsConfig;
+use Nowo\TranslationYamlToolsBundle\Settings\TranslationYamlToolsConfigProviderInterface;
+use Nowo\TranslationYamlToolsBundle\Settings\TranslationYamlToolsSettings;
 use RuntimeException;
+use SensitiveParameter;
+use Symfony\Contracts\HttpClient\Exception\ExceptionInterface as HttpClientExceptionInterface;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 
 use function is_array;
@@ -17,16 +22,24 @@ use const JSON_THROW_ON_ERROR;
 /**
  * DeepL API v2 translate endpoint (JSON).
  *
+ * Since 1.20 the key, endpoint and timeout come from {@see TranslationYamlToolsConfigProviderInterface} on every call
+ * (REQ-RUNTIME-004), so a key saved in the database applies to the next request without a rebuild. The scalar
+ * constructor arguments are used only when no provider is given (direct construction, 1.19 behaviour). A missing or
+ * invalid key fails closed: no request is sent and the exception names the setting, never the key. Error texts from
+ * the HTTP client or the API are redacted before they are thrown.
+ *
  * @see https://developers.deepl.com/docs/api-reference/translate
  */
 final class DeeplMachineTranslator implements MachineTranslatorInterface
 {
     public function __construct(
         private readonly HttpClientInterface $httpClient,
+        #[SensitiveParameter]
         private readonly string $authKey,
         private readonly string $endpointUrl,
         private readonly MachineTranslationLocaleMapper $localeMapper,
         private readonly float $httpTimeout = 30.0,
+        private readonly ?TranslationYamlToolsConfigProviderInterface $config = null,
     ) {
     }
 
@@ -35,35 +48,50 @@ final class DeeplMachineTranslator implements MachineTranslatorInterface
      */
     public function translate(string $text, string $sourceLocale, string $targetLocale): string
     {
-        if ($this->authKey === '') {
-            throw new RuntimeException('DeepL API key is empty. Set the DEEPL_AUTH_KEY environment variable (see docs/CONFIGURATION.md).');
-        }
+        $config = $this->config();
+        match ($config->secretProblem(TranslationYamlToolsSettings::DEEPL_AUTH_KEY)) {
+            TranslationYamlToolsConfig::SECRET_MISSING => throw new RuntimeException('DeepL API key is empty. Set the DEEPL_AUTH_KEY environment variable or the translation_yaml_tools.deepl_auth_key setting (see docs/CONFIGURATION.md). No request was sent.'),
+            TranslationYamlToolsConfig::SECRET_INVALID => throw new RuntimeException('DeepL API key is invalid: it must be 1 to 512 printable characters without spaces. No request was sent (the key is not shown).'),
+            default                                    => null,
+        };
 
         if ($text === '') {
             return '';
         }
 
-        $response = $this->httpClient->request('POST', $this->endpointUrl, [
-            'timeout'      => $this->httpTimeout,
-            'max_duration' => $this->httpTimeout,
-            'headers'      => [
-                'Authorization' => 'DeepL-Auth-Key ' . $this->authKey,
-                'Content-Type'  => 'application/json',
-            ],
-            'json' => [
-                'text'        => [$text],
-                'source_lang' => $this->resolveLangForApi($sourceLocale),
-                'target_lang' => $this->resolveLangForApi($targetLocale),
-            ],
-        ]);
+        $endpoint = $config->deeplEndpoint();
+        if ($endpoint === '') {
+            throw new RuntimeException('DeepL endpoint is not an absolute http(s) URL without credentials (deepl_endpoint, see docs/CONFIGURATION.md). No request was sent.');
+        }
 
-        $status = $response->getStatusCode();
-        if ($status < 200 || $status >= 300) {
-            throw new RuntimeException(sprintf('DeepL HTTP %d: %s', $status, $response->getContent(false)));
+        try {
+            $response = $this->httpClient->request('POST', $endpoint, [
+                'timeout'      => $config->httpTimeout(),
+                'max_duration' => $config->httpTimeout(),
+                'headers'      => [
+                    'Authorization' => 'DeepL-Auth-Key ' . $config->deeplAuthKey(),
+                    'Content-Type'  => 'application/json',
+                ],
+                'json' => [
+                    'text'        => [$text],
+                    'source_lang' => $this->resolveLangForApi($sourceLocale),
+                    'target_lang' => $this->resolveLangForApi($targetLocale),
+                ],
+            ]);
+
+            $status = $response->getStatusCode();
+            if ($status < 200 || $status >= 300) {
+                throw new RuntimeException($config->redact(sprintf('DeepL HTTP %d: %s', $status, $response->getContent(false))));
+            }
+
+            $content = $response->getContent();
+        } catch (HttpClientExceptionInterface $e) {
+            // No previous exception: its message may quote the request (URL, headers).
+            throw new RuntimeException($config->redact('DeepL request failed: ' . $e->getMessage()));
         }
 
         /** @var array<string, mixed> $data */
-        $data         = json_decode($response->getContent(), true, 512, JSON_THROW_ON_ERROR);
+        $data         = json_decode($content, true, 512, JSON_THROW_ON_ERROR);
         $translations = $data['translations'] ?? null;
         if (!is_array($translations) || $translations === []) {
             throw new RuntimeException('DeepL response missing translations.');
@@ -75,6 +103,15 @@ final class DeeplMachineTranslator implements MachineTranslatorInterface
         }
 
         return $first['text'];
+    }
+
+    private function config(): TranslationYamlToolsConfig
+    {
+        return $this->config?->current() ?? new TranslationYamlToolsConfig(
+            deeplAuthKey: $this->authKey,
+            deeplEndpoint: $this->endpointUrl,
+            httpTimeout: $this->httpTimeout,
+        );
     }
 
     private function resolveLangForApi(string $locale): string

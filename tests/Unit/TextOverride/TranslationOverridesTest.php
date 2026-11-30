@@ -4,8 +4,12 @@ declare(strict_types=1);
 
 namespace Nowo\TranslationYamlToolsBundle\Tests\Unit\TextOverride;
 
+use DateInterval;
+use DateTimeInterface;
 use Doctrine\DBAL\Driver\AbstractException as DriverException;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
+use Nowo\TranslationYamlToolsBundle\Settings\TranslationYamlToolsConfig;
+use Nowo\TranslationYamlToolsBundle\Tests\Fixtures\Settings\MutableConfigProvider;
 use Nowo\TranslationYamlToolsBundle\TextOverride\Entity\TranslationOverride;
 use Nowo\TranslationYamlToolsBundle\TextOverride\Html\StripTagsTranslationOverrideHtmlSanitizer;
 use Nowo\TranslationYamlToolsBundle\TextOverride\Html\SymfonyTranslationOverrideHtmlSanitizer;
@@ -18,6 +22,7 @@ use Psr\Log\LoggerInterface;
 use RuntimeException;
 use Symfony\Component\Cache\Adapter\ArrayAdapter;
 use Symfony\Contracts\Cache\CacheInterface;
+use Symfony\Contracts\Cache\ItemInterface;
 
 #[CoversClass(TranslationOverrides::class)]
 final class TranslationOverridesTest extends TestCase
@@ -51,6 +56,77 @@ final class TranslationOverridesTest extends TestCase
 
         $overrides->reset();
         self::assertSame('After', $overrides->get('en', 'messages', 'site.a'));
+    }
+
+    public function testCacheTtlIsReadFromTheSettingsPortOnEveryRebuild(): void
+    {
+        $repository = $this->createStub(TranslationOverrideRepository::class);
+        $repository->method('loadMap')->willReturn([]);
+        $ttls  = [];
+        $cache = $this->createStub(CacheInterface::class);
+        $cache->method('get')->willReturnCallback(static function (string $key, callable $callback) use (&$ttls): mixed {
+            $item = new class implements ItemInterface {
+                public mixed $ttl = null;
+
+                public function getKey(): string
+                {
+                    return 'k';
+                }
+
+                public function get(): mixed
+                {
+                    return null;
+                }
+
+                public function isHit(): bool
+                {
+                    return false;
+                }
+
+                public function set(mixed $value): static
+                {
+                    return $this;
+                }
+
+                public function expiresAt(?DateTimeInterface $expiration): static
+                {
+                    return $this;
+                }
+
+                public function expiresAfter(DateInterval|int|null $time): static
+                {
+                    $this->ttl = $time;
+
+                    return $this;
+                }
+
+                public function tag(mixed $tags): static
+                {
+                    return $this;
+                }
+
+                /**
+                 * @return array<string, mixed>
+                 */
+                public function getMetadata(): array
+                {
+                    return [];
+                }
+            };
+            $value  = $callback($item);
+            $ttls[] = $item->ttl;
+
+            return $value;
+        });
+        $provider  = new MutableConfigProvider(new TranslationYamlToolsConfig(overridesCacheTtl: 60));
+        $overrides = new TranslationOverrides($repository, $cache, new StripTagsTranslationOverrideHtmlSanitizer(), null, 3600, $provider);
+
+        $overrides->all();
+        $overrides->reset();
+        $provider->config = new TranslationYamlToolsConfig(overridesCacheTtl: -5);
+        $overrides->all();
+
+        self::assertSame([60, 0], $ttls);
     }
 
     public function testStorageFailureMeansNoOverrides(): void

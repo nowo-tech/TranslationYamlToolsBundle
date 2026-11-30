@@ -5,7 +5,12 @@ declare(strict_types=1);
 namespace Nowo\TranslationYamlToolsBundle\MachineTranslation;
 
 use InvalidArgumentException;
+use Nowo\TranslationYamlToolsBundle\Settings\TranslationYamlToolsConfig;
+use Nowo\TranslationYamlToolsBundle\Settings\TranslationYamlToolsConfigProviderInterface;
+use Nowo\TranslationYamlToolsBundle\Settings\TranslationYamlToolsSettings;
 use RuntimeException;
+use SensitiveParameter;
+use Symfony\Contracts\HttpClient\Exception\ExceptionInterface as HttpClientExceptionInterface;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 
 use function is_string;
@@ -16,6 +21,11 @@ use const JSON_THROW_ON_ERROR;
 /**
  * LibreTranslate HTTP API (public or self-hosted). No API key is required on many instances; paid or private servers may require one.
  *
+ * Since 1.20 the origin, key and timeout come from {@see TranslationYamlToolsConfigProviderInterface} on every call
+ * (REQ-RUNTIME-004); the origin is checked against the env-only host allowlist before each request, so a database
+ * value cannot widen it. The scalar constructor arguments are used only without a provider. An invalid key fails
+ * closed (no request); error texts are redacted.
+ *
  * @see https://github.com/LibreTranslate/LibreTranslate/blob/main/API.md
  */
 final class LibreTranslateMachineTranslator implements MachineTranslatorInterface
@@ -23,10 +33,12 @@ final class LibreTranslateMachineTranslator implements MachineTranslatorInterfac
     public function __construct(
         private readonly HttpClientInterface $httpClient,
         private readonly string $baseUrl,
+        #[SensitiveParameter]
         private readonly string $apiKey,
         private readonly MachineTranslationLocaleMapper $localeMapper,
         private readonly ?LibreTranslateBaseUrlGuard $baseUrlGuard = null,
         private readonly float $httpTimeout = 30.0,
+        private readonly ?TranslationYamlToolsConfigProviderInterface $config = null,
     ) {
         $this->baseUrlGuard?->assertAllowed($this->baseUrl);
     }
@@ -40,33 +52,48 @@ final class LibreTranslateMachineTranslator implements MachineTranslatorInterfac
             return '';
         }
 
-        $url     = rtrim($this->baseUrl, '/') . '/translate';
+        $config = $this->config();
+        if ($config->secretProblem(TranslationYamlToolsSettings::LIBRETRANSLATE_API_KEY) === TranslationYamlToolsConfig::SECRET_INVALID) {
+            throw new RuntimeException('LibreTranslate API key is invalid: it must be 1 to 512 printable characters without spaces. No request was sent (the key is not shown).');
+        }
+
+        $baseUrl = $config->libreTranslateBaseUrl();
+        $this->baseUrlGuard?->assertAllowed($baseUrl);
+
+        $url     = rtrim($baseUrl, '/') . '/translate';
         $payload = [
             'q'      => $text,
             'source' => $this->resolveLanguageCode($sourceLocale),
             'target' => $this->resolveLanguageCode($targetLocale),
             'format' => 'text',
         ];
-        if ($this->apiKey !== '') {
-            $payload['api_key'] = $this->apiKey;
+        $apiKey = $config->libreTranslateApiKey();
+        if ($apiKey !== '') {
+            $payload['api_key'] = $apiKey;
         }
 
-        $response = $this->httpClient->request('POST', $url, [
-            'timeout'      => $this->httpTimeout,
-            'max_duration' => $this->httpTimeout,
-            'headers'      => ['Content-Type' => 'application/json'],
-            'json'         => $payload,
-        ]);
+        try {
+            $response = $this->httpClient->request('POST', $url, [
+                'timeout'      => $config->httpTimeout(),
+                'max_duration' => $config->httpTimeout(),
+                'headers'      => ['Content-Type' => 'application/json'],
+                'json'         => $payload,
+            ]);
 
-        $status = $response->getStatusCode();
-        if ($status < 200 || $status >= 300) {
-            throw new RuntimeException(sprintf('LibreTranslate HTTP %d: %s', $status, $response->getContent(false)));
+            $status = $response->getStatusCode();
+            if ($status < 200 || $status >= 300) {
+                throw new RuntimeException($config->redact(sprintf('LibreTranslate HTTP %d: %s', $status, $response->getContent(false))));
+            }
+
+            $content = $response->getContent();
+        } catch (HttpClientExceptionInterface $e) {
+            throw new RuntimeException($config->redact('LibreTranslate request failed: ' . $e->getMessage()));
         }
 
         /** @var array<string, mixed> $data */
-        $data = json_decode($response->getContent(), true, 512, JSON_THROW_ON_ERROR);
+        $data = json_decode($content, true, 512, JSON_THROW_ON_ERROR);
         if (isset($data['error']) && is_string($data['error']) && $data['error'] !== '') {
-            throw new RuntimeException('LibreTranslate error: ' . $data['error']);
+            throw new RuntimeException($config->redact('LibreTranslate error: ' . $data['error']));
         }
 
         $translated = $data['translatedText'] ?? null;
@@ -75,6 +102,15 @@ final class LibreTranslateMachineTranslator implements MachineTranslatorInterfac
         }
 
         return $translated;
+    }
+
+    private function config(): TranslationYamlToolsConfig
+    {
+        return $this->config?->current() ?? new TranslationYamlToolsConfig(
+            libreTranslateBaseUrl: $this->baseUrl,
+            libreTranslateApiKey: $this->apiKey,
+            httpTimeout: $this->httpTimeout,
+        );
     }
 
     private function resolveLanguageCode(string $locale): string

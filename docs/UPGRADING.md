@@ -3,6 +3,7 @@
 ## Table of contents
 
 - [Unreleased](#unreleased)
+- [To 1.20.0](#to-1200)
 - [To 1.19.0](#to-1190)
 - [To 1.18.4](#to-1184)
 - [To 1.18.3](#to-1183)
@@ -72,6 +73,35 @@
   - [Twig-CS-Fixer (maintainers)](#twig-cs-fixer-maintainers)
 
 ## Unreleased
+
+## To 1.20.0
+
+From **1.19.0**:
+
+```bash
+composer update nowo-tech/translation-yaml-tools-bundle
+```
+
+Nothing is required: without new configuration the bundle reads the same configuration and environment variables as 1.19 (REQ-RUNTIME-004, [Runtime settings](CONFIGURATION.md#runtime-settings-req-runtime-004)).
+
+Behaviour changes to check:
+
+- **Exceptions from the backends.** A transport error or a non-2xx answer from DeepL, Google or LibreTranslate is now a `RuntimeException` whose message has every configured key replaced by `[redacted]`, and it carries no previous exception. Code that caught `Symfony\Contracts\HttpClient\Exception\TransportExceptionInterface` around `MachineTranslatorInterface::translate()` should catch `RuntimeException` instead (Symfony's `TransportException` also extends it). `fill-missing` is not affected.
+- **Key validation.** A key must be 1–512 printable characters without spaces (surrounding whitespace is trimmed). A key that does not match is refused before any request, so a stray inner space or newline in `.env` now fails with "API key is invalid" instead of a 403 from the provider.
+- **DeepL endpoint validation.** `deepl_endpoint` must be an absolute `http(s)` URL without credentials or fragment. Otherwise DeepL calls fail with "DeepL endpoint is not an absolute http(s) URL".
+- **Unset key variables.** `DEEPL_AUTH_KEY` and `GOOGLE_TRANSLATE_API_KEY` are read with `env(default::…)`. An unset variable no longer stops the machine-translation services from being built. It is reported as a missing key when that backend is used.
+- **Constructors.** `DeeplMachineTranslator`, `GoogleTranslateMachineTranslator`, `LibreTranslateMachineTranslator`, `ThrottledMachineTranslator`, `TranslationYamlFillMissingCommand`, `TranslationOverrides` and `TranslationOverrideController` take an optional last argument, `?TranslationYamlToolsConfigProviderInterface $config`. With it, the scalar arguments are ignored. Code that builds these classes by hand keeps working unchanged.
+
+Optional, to serve the settings from the database:
+
+```yaml
+# config/packages/nowo_translation_yaml_tools.yaml (nowo-tech/instance-settings-bundle registered)
+nowo_translation_yaml_tools:
+    runtime_settings:
+        source: instance_settings
+```
+
+Or alias `Nowo\TranslationYamlToolsBundle\Settings\TranslationYamlToolsConfigProviderInterface` to your own provider.
 
 ## To 1.19.0
 

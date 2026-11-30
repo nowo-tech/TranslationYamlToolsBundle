@@ -20,6 +20,10 @@ use Nowo\TranslationYamlToolsBundle\MachineTranslation\MachineTranslationLocaleM
 use Nowo\TranslationYamlToolsBundle\Repository\MissingTranslationLogRepository;
 use Nowo\TranslationYamlToolsBundle\Security\ConfigurableMissingLogUiAccessChecker;
 use Nowo\TranslationYamlToolsBundle\Security\MissingLogUiAccessCheckerInterface;
+use Nowo\TranslationYamlToolsBundle\Settings\ConfiguredTranslationYamlToolsConfigProvider;
+use Nowo\TranslationYamlToolsBundle\Settings\InstanceSettingsTranslationYamlToolsConfigProvider;
+use Nowo\TranslationYamlToolsBundle\Settings\TranslationYamlToolsConfigProviderInterface;
+use Nowo\TranslationYamlToolsBundle\Settings\TranslationYamlToolsSettingsSection;
 use Nowo\TranslationYamlToolsBundle\TextOverride\Entity\TranslationOverride;
 use Nowo\TranslationYamlToolsBundle\TextOverride\Html\StripTagsTranslationOverrideHtmlSanitizer;
 use Nowo\TranslationYamlToolsBundle\TextOverride\Html\SymfonyTranslationOverrideHtmlSanitizer;
@@ -282,6 +286,9 @@ final class NowoTranslationYamlToolsExtension extends Extension implements Prepe
 
         $loader = new YamlFileLoader($container, new FileLocator(__DIR__ . '/../Resources/config'));
         $loader->load('services.yaml');
+        /** @var array{source: string} $runtimeSettings */
+        $runtimeSettings = $config['runtime_settings'];
+        $this->registerConfigProvider($container, $runtimeSettings['source']);
 
         /** @var array<string, mixed> $overrides */
         $overrides = $config['overrides'];
@@ -323,6 +330,58 @@ final class NowoTranslationYamlToolsExtension extends Extension implements Prepe
             $doctrine = $config['doctrine'];
             $this->registerEntityManagerBoundaries($container, $doctrine, $entityClasses);
         }
+    }
+
+    /**
+     * 1.20 (REQ-RUNTIME-004): the settings port. {@see ConfiguredTranslationYamlToolsConfigProvider} reads the
+     * processed bundle parameters and the env keys (`env(default::…)`: an unset variable is a missing key, checked at
+     * use, never decided here); with `runtime_settings.source: instance_settings` the Instance Settings provider and
+     * its section are registered on top of it. The alias is set here, so a host alias in its own services wins.
+     *
+     * @throws InvalidConfigurationException when instance_settings is selected without NowoInstanceSettingsBundle
+     */
+    private function registerConfigProvider(ContainerBuilder $container, string $source): void
+    {
+        $p = 'nowo_translation_yaml_tools.';
+        $container->setDefinition(ConfiguredTranslationYamlToolsConfigProvider::class, new Definition(ConfiguredTranslationYamlToolsConfigProvider::class, [
+            '$deeplAuthKey'          => '%env(default::DEEPL_AUTH_KEY)%',
+            '$deeplEndpoint'         => '%' . $p . 'deepl_endpoint%',
+            '$googleTranslateApiKey' => '%env(default::GOOGLE_TRANSLATE_API_KEY)%',
+            '$libreTranslateBaseUrl' => '%' . $p . 'libretranslate_base_url%',
+            '$libreTranslateApiKey'  => '%' . $p . 'libretranslate_api_key%',
+            '$httpTimeout'           => '%' . $p . 'machine_translation_http_timeout%',
+            '$minIntervalMs'         => '%' . $p . 'machine_translation_min_interval_ms%',
+            '$maxRequestsPerRun'     => '%' . $p . 'machine_translation_max_requests_per_run%',
+            '$overridesCacheTtl'     => '%' . $p . 'overrides.cache_ttl%',
+            '$overridesMaxLength'    => '%' . $p . 'overrides.max_length%',
+        ]));
+
+        $default = ConfiguredTranslationYamlToolsConfigProvider::class;
+        if ($source === 'instance_settings') {
+            if (!$this->hasInstanceSettings($container)) {
+                throw new InvalidConfigurationException('nowo_translation_yaml_tools.runtime_settings.source is "instance_settings", but NowoInstanceSettingsBundle is not registered. Install nowo-tech/instance-settings-bundle and enable it, or use source "config".');
+            }
+            $container->setDefinition(InstanceSettingsTranslationYamlToolsConfigProvider::class, new Definition(InstanceSettingsTranslationYamlToolsConfigProvider::class, [
+                new Reference('Nowo\InstanceSettingsBundle\Settings\InstanceSettingsInterface'),
+                new Reference(ConfiguredTranslationYamlToolsConfigProvider::class),
+                new Reference('logger', ContainerInterface::NULL_ON_INVALID_REFERENCE),
+            ]));
+            $container->setDefinition(TranslationYamlToolsSettingsSection::class, (new Definition(TranslationYamlToolsSettingsSection::class))
+                ->addTag('nowo_instance_settings.section'));
+            $default = InstanceSettingsTranslationYamlToolsConfigProvider::class;
+        }
+
+        $container->setAlias(TranslationYamlToolsConfigProviderInterface::class, $default)->setPublic(true);
+    }
+
+    /**
+     * NowoInstanceSettingsBundle is registered (or its extension is loaded).
+     */
+    private function hasInstanceSettings(ContainerBuilder $container): bool
+    {
+        $bundles = $container->hasParameter('kernel.bundles') ? $container->getParameter('kernel.bundles') : [];
+
+        return (is_array($bundles) && isset($bundles['NowoInstanceSettingsBundle'])) || $container->hasExtension('nowo_instance_settings');
     }
 
     /**

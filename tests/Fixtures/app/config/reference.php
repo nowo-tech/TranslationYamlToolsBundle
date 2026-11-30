@@ -254,7 +254,7 @@ use Symfony\Component\Config\Loader\ParamConfigurator as Param;
  *         gc_divisor?: scalar|Param|null,
  *         gc_probability?: scalar|Param|null,
  *         gc_maxlifetime?: scalar|Param|null,
- *         save_path?: scalar|Param|null, // Defaults to "%kernel.cache_dir%/sessions" if the "handler_id" option is not null.
+ *         save_path?: scalar|Param|null, // Defaults to "%kernel.share_dir%/sessions" if the "handler_id" option is not null.
  *         metadata_update_threshold?: int|Param, // Seconds to wait between 2 session metadata updates. // Default: 0
  *         sid_length?: int|Param, // Deprecated: Setting the "framework.session.sid_length.sid_length" configuration option is deprecated. It will be removed in version 8.0. No alternative is provided as PHP 8.4 has deprecated the related option.
  *         sid_bits_per_character?: int|Param, // Deprecated: Setting the "framework.session.sid_bits_per_character.sid_bits_per_character" configuration option is deprecated. It will be removed in version 8.0. No alternative is provided as PHP 8.4 has deprecated the related option.
@@ -523,7 +523,7 @@ use Symfony\Component\Config\Loader\ParamConfigurator as Param;
  *         },
  *         mock_response_factory?: scalar|Param|null, // The id of the service that should generate mock responses. It should be either an invokable or an iterable.
  *         scoped_clients?: array<string, Param|string|array{ // Default: []
- *             scope?: scalar|Param|null, // The regular expression that the request URL must match before adding the other options. When none is provided, the base URI is used instead.
+ *             scope?: scalar|Param|null, // The regular expression that the request URL must match before adding the other options. When none is provided, the base URI is used instead. The regular expression should end with a "/", for example "https://api\.github\.com/", so that it doesn't match other hosts.
  *             base_uri?: scalar|Param|null, // The URI to resolve relative URLs, following rules in RFC 3985, section 2.
  *             auth_basic?: scalar|Param|null, // An HTTP Basic authentication "username:password".
  *             auth_bearer?: scalar|Param|null, // A token enabling HTTP Bearer authorization.
@@ -709,6 +709,9 @@ use Symfony\Component\Config\Loader\ParamConfigurator as Param;
  *     machine_translation_min_interval_ms?: int|Param, // Minimum delay between machine-translation HTTP calls (0 = no pacing). Useful for public LibreTranslate / API quotas. // Default: 0
  *     machine_translation_max_requests_per_run?: int|Param, // Max string translations per fill-missing run (0 = unlimited). Prevents accidental bulk API burn. // Default: 0
  *     machine_translation_http_timeout?: float|Param, // HTTP timeout in seconds for Google / DeepL / LibreTranslate requests. // Default: 30.0
+ *     runtime_settings?: array{ // 1.20 (REQ-RUNTIME-004): where the runtime settings (API keys, endpoints, timeout, pacing, limits, override cache TTL / max length) come from. Env-only: compile-time wiring.
+ *         source?: "config"|"instance_settings"|Param, // config = bundle configuration and env (DEEPL_AUTH_KEY, GOOGLE_TRANSLATE_API_KEY), the 1.19 behaviour; instance_settings = the "translation_yaml_tools" section of nowo-tech/instance-settings-bundle (keys encrypted) over the bundle configuration. A host can also alias TranslationYamlToolsConfigProviderInterface to its own provider. // Default: "config"
+ *     },
  *     deepl_endpoint?: scalar|Param|null, // DeepL translate URL. Use https://api-free.deepl.com/v2/translate with a Free-plan auth key. // Default: "https://api.deepl.com/v2/translate"
  *     libretranslate_base_url?: scalar|Param|null, // LibreTranslate server origin (no trailing path). Host must be listed in libretranslate_allowed_hosts. // Default: "https://libretranslate.com"
  *     libretranslate_api_key?: scalar|Param|null, // Optional LibreTranslate API key (empty for public instances that do not require one). // Default: ""

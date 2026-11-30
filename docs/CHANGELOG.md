@@ -64,7 +64,19 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+### Added
+
+- Runtime settings through a provider port (REQ-RUNTIME-004, wave 1). `TranslationYamlToolsConfigProviderInterface` serves every env-style setting: the DeepL, Google and LibreTranslate keys, the DeepL endpoint (Pro / Free), the LibreTranslate URL, the HTTP timeout, the pacing interval, the fill-missing run limit, and the override cache TTL and maximum length. The bundle asks it on every use, so a changed value applies to the next request, run or form without a rebuild or a worker restart.
+- `ConfiguredTranslationYamlToolsConfigProvider` is the default: bundle configuration plus `DEEPL_AUTH_KEY` / `GOOGLE_TRANSLATE_API_KEY`, as in 1.19. With `runtime_settings.source: instance_settings` (needs nowo-tech/instance-settings-bundle, now suggested) the `translation_yaml_tools` Instance Settings section is read first. Its keys are encrypted secrets, and every empty field falls back to the configuration. A database DeepL endpoint must be an official DeepL URL. A host can alias the port to its own provider.
+- `TranslationYamlToolsSettings::SETTINGS` / `settings()` / `runtimeKeys()` declare the settings in code. The same table is in [CONFIGURATION](CONFIGURATION.md#declared-settings), with type, default, secret and env-only columns. Compile-time wiring and security controls are env-only.
+- `TranslationYamlToolsConfig` validates and clamps every value it gets from a provider. A missing or invalid DeepL key fails closed: no request is sent, and the error names the setting, never the key. The same applies to Google, and to an invalid LibreTranslate key. Secrets are redacted in dumps, `json_encode()` and HTTP or API error texts, and the object refuses serialization.
+
 ### Changed
+
+- Machine-translation transport and HTTP errors are rethrown as `RuntimeException`, with any configured key redacted and no previous exception. Before, the HttpClient exception was thrown as is, and for Google its message carried the `?key=` URL.
+- An unset `DEEPL_AUTH_KEY` or `GOOGLE_TRANSLATE_API_KEY` no longer breaks building the machine-translation services. The key is reported missing only when that backend is used.
+- The LibreTranslate URL is checked against `libretranslate_allowed_hosts` on every call, not only when the service is built.
+- Dependencies (from Dependabot #99–#104, within the existing constraints): `nowo-tech/transaction-doctrine` 1.10.1, `twig/extra-bundle` 3.31.0, `phpstan/phpstan-phpunit` 2.1.5, `rector/rector` 2.9.2, `vincentlanglet/twig-cs-fixer` 4.2.0 and `nowo-tech/phpstan-frankenphp` 1.4.0 in the lock file, plus the demo e2e `@axe-core/playwright` 4.14.1. `nowo-tech/instance-settings-bundle` ^1.25 is a dev dependency.
 
 - PHP 8.6: `composer.json` allows PHP below 8.7 (was below 8.6). CI adds a forward-compatibility workflow with a
   PHP 8.6 cell and a Symfony 8.2 cell (both stable, no allowed failures).

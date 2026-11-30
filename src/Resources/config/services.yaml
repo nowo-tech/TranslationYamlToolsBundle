@@ -25,6 +25,7 @@ services:
             - '../../Testing/'
             - '../../Concurrency/'
             - '../../EventListener/'
+            - '../../Settings/'
 
     Nowo\TranslationYamlToolsBundle\MachineTranslation\MachineTranslationLocaleMapper:
         arguments:
@@ -32,14 +33,18 @@ services:
 
     Nowo\TranslationYamlToolsBundle\MachineTranslation\GoogleTranslateMachineTranslator:
         arguments:
-            $apiKey: '%env(string:GOOGLE_TRANSLATE_API_KEY)%'
+            # 1.20 (REQ-RUNTIME-004): key and timeout come from the settings port on every call.
+            $apiKey: ''
             $httpTimeout: '%nowo_translation_yaml_tools.machine_translation_http_timeout%'
+            $config: '@Nowo\TranslationYamlToolsBundle\Settings\TranslationYamlToolsConfigProviderInterface'
 
     Nowo\TranslationYamlToolsBundle\MachineTranslation\DeeplMachineTranslator:
         arguments:
-            $authKey: '%env(string:DEEPL_AUTH_KEY)%'
+            # 1.20 (REQ-RUNTIME-004): key, endpoint and timeout come from the settings port on every call.
+            $authKey: ''
             $endpointUrl: '%nowo_translation_yaml_tools.deepl_endpoint%'
             $httpTimeout: '%nowo_translation_yaml_tools.machine_translation_http_timeout%'
+            $config: '@Nowo\TranslationYamlToolsBundle\Settings\TranslationYamlToolsConfigProviderInterface'
 
     Nowo\TranslationYamlToolsBundle\MachineTranslation\LibreTranslateBaseUrlGuard:
         arguments:
@@ -49,9 +54,10 @@ services:
     Nowo\TranslationYamlToolsBundle\MachineTranslation\LibreTranslateMachineTranslator:
         arguments:
             $baseUrl: '%nowo_translation_yaml_tools.libretranslate_base_url%'
-            $apiKey: '%nowo_translation_yaml_tools.libretranslate_api_key%'
+            $apiKey: ''
             $baseUrlGuard: '@Nowo\TranslationYamlToolsBundle\MachineTranslation\LibreTranslateBaseUrlGuard'
             $httpTimeout: '%nowo_translation_yaml_tools.machine_translation_http_timeout%'
+            $config: '@Nowo\TranslationYamlToolsBundle\Settings\TranslationYamlToolsConfigProviderInterface'
 
     Nowo\TranslationYamlToolsBundle\MachineTranslation\RoutingMachineTranslator:
         arguments:
@@ -66,6 +72,7 @@ services:
         arguments:
             $inner: '@Nowo\TranslationYamlToolsBundle\MachineTranslation\RoutingMachineTranslator'
             $minIntervalMs: '%nowo_translation_yaml_tools.machine_translation_min_interval_ms%'
+            $config: '@Nowo\TranslationYamlToolsBundle\Settings\TranslationYamlToolsConfigProviderInterface'
 
     Nowo\TranslationYamlToolsBundle\MachineTranslation\MachineTranslatorInterface:
         alias: Nowo\TranslationYamlToolsBundle\MachineTranslation\ThrottledMachineTranslator
@@ -90,6 +97,7 @@ services:
             $machineTranslatorBackend: '%nowo_translation_yaml_tools.machine_translator%'
             $machineTranslatorPerLocaleEnabled: '%nowo_translation_yaml_tools.machine_translator_per_locale%'
             $maxRequestsPerRun: '%nowo_translation_yaml_tools.machine_translation_max_requests_per_run%'
+            $config: '@Nowo\TranslationYamlToolsBundle\Settings\TranslationYamlToolsConfigProviderInterface'
 
     Nowo\TranslationYamlToolsBundle\Command\TranslationYamlAuditCommand:
         arguments:

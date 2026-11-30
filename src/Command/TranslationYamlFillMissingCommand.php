@@ -12,6 +12,7 @@ use Nowo\TranslationYamlToolsBundle\Service\TranslationDefaultLocaleResolver;
 use Nowo\TranslationYamlToolsBundle\Service\TranslationYamlCatalog;
 use Nowo\TranslationYamlToolsBundle\Service\TranslationYamlFileHandler;
 use Nowo\TranslationYamlToolsBundle\Service\YamlArraySorter;
+use Nowo\TranslationYamlToolsBundle\Settings\TranslationYamlToolsConfigProviderInterface;
 use RuntimeException;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
@@ -30,6 +31,7 @@ use function dirname;
 use function in_array;
 use function is_dir;
 use function is_string;
+use function max;
 use function mkdir;
 use function preg_match;
 use function realpath;
@@ -64,6 +66,7 @@ final class TranslationYamlFillMissingCommand extends AbstractTranslationYamlCom
         private readonly string $machineTranslatorBackend,
         private readonly bool $machineTranslatorPerLocaleEnabled,
         private readonly int $maxRequestsPerRun = 0,
+        private readonly ?TranslationYamlToolsConfigProviderInterface $config = null,
     ) {
         parent::__construct($catalog, $pathsResolver);
     }
@@ -198,11 +201,13 @@ final class TranslationYamlFillMissingCommand extends AbstractTranslationYamlCom
             }
         }
 
-        if ($this->maxRequestsPerRun > 0 && $stringCount > $this->maxRequestsPerRun) {
+        // 1.20 (REQ-RUNTIME-004): read per run from the settings port.
+        $maxRequestsPerRun = $this->config?->current()->maxRequestsPerRun() ?? max(0, $this->maxRequestsPerRun);
+        if ($maxRequestsPerRun > 0 && $stringCount > $maxRequestsPerRun) {
             $output->writeln(sprintf(
                 '<error>Refusing to translate %d string(s): machine_translation_max_requests_per_run is %d. Narrow the domain/locale or raise the limit.</error>',
                 $stringCount,
-                $this->maxRequestsPerRun,
+                $maxRequestsPerRun,
             ));
 
             return Command::FAILURE;

@@ -74,3 +74,22 @@ missing_log:
 conflict:
     retry: 'Dezelfde gegevens werden tegelijk gewijzigd. Probeer het opnieuw.'
     committed: 'Een deel van het verzoek is vóór het conflict opgeslagen. Laad opnieuw voordat je het nogmaals probeert.'
+settings:
+    label: "Vertaalhulpmiddelen"
+    intro: "Sleutels en limieten voor machinevertaling. Lege velden gebruiken de bundelconfiguratie en omgevingsvariabelen."
+    secret_help: "Versleuteld opgeslagen. Laat leeg om de opgeslagen sleutel te houden; wis hem om de omgevingsvariabele weer te gebruiken."
+    deepl_auth_key: "DeepL-API-sleutel"
+    deepl_endpoint: "DeepL-abonnement"
+    deepl_endpoint_help: "Het endpoint moet bij het abonnement van de sleutel passen."
+    deepl_endpoint_pro: "DeepL Pro (api.deepl.com)"
+    deepl_endpoint_free: "DeepL Free (api-free.deepl.com)"
+    google_translate_api_key: "Google Translate-API-sleutel"
+    libretranslate_base_url: "URL van de LibreTranslate-server"
+    libretranslate_base_url_help: "De host moet in libretranslate_allowed_hosts staan."
+    libretranslate_api_key: "LibreTranslate-API-sleutel"
+    machine_translation_http_timeout: "HTTP-time-out (seconden)"
+    machine_translation_min_interval_ms: "Minimale pauze tussen verzoeken (ms)"
+    machine_translation_max_requests_per_run: "Maximaal aantal teksten per fill-missing-run"
+    machine_translation_max_requests_per_run_help: "0 betekent geen limiet."
+    overrides_cache_ttl: "Cacheduur van siteteksten (seconden)"
+    overrides_max_length: "Maximaal aantal tekens per sitetekst"

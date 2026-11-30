@@ -27,7 +27,7 @@ This bundle provides:
 - **Translator decorator**: text overrides stored in the database are served for every `trans()` call when `overrides.enabled` is `true`.
 - **Configuration**: bundle options and Symfony parameters (`translator.default_path`, `framework.translator.paths`).
 - **Outbound HTTP**: `fill-missing` sends source strings to Google / DeepL / LibreTranslate when configured.
-- **Environment**: `GOOGLE_TRANSLATE_API_KEY`, `DEEPL_AUTH_KEY`, and similar must remain secret.
+- **Environment**: `GOOGLE_TRANSLATE_API_KEY`, `DEEPL_AUTH_KEY`, and similar must remain secret. Since 1.20 they can also come from encrypted Instance Settings secrets or a host provider (REQ-RUNTIME-004). The bundle refuses a missing or malformed key before any request, redacts every configured key from the error texts it throws, and never logs a key. A DeepL endpoint taken from the database must be an official DeepL URL, and a LibreTranslate URL taken from the database must pass the env-only `libretranslate_allowed_hosts`, so a database edit cannot send a key to another host.
 
 ## Threat model (examples)
 
