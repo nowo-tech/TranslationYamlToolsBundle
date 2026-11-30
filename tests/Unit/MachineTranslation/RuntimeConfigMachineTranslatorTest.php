@@ -151,6 +151,14 @@ final class RuntimeConfigMachineTranslatorTest extends TestCase
         $this->assertFailsWithoutRequest(static fn (): string => $translator->translate('Hello', 'en', 'es'), 'LibreTranslate API key is invalid', 1);
     }
 
+    public function testLibreTranslateWithAProviderDoesNotCheckTheScalarUrlAtConstruction(): void
+    {
+        $this->provider->config = new TranslationYamlToolsConfig(libreTranslateBaseUrl: 'https://lt.example');
+        $translator             = new LibreTranslateMachineTranslator($this->http, 'https://libretranslate.com', '', new MachineTranslationLocaleMapper([]), new LibreTranslateBaseUrlGuard(['lt.example']), 30.0, $this->provider);
+
+        self::assertSame('Hola', $translator->translate('Hello', 'en', 'es'));
+    }
+
     public function testLibreTranslateErrorsAreRedacted(): void
     {
         $this->provider->config = new TranslationYamlToolsConfig(libreTranslateBaseUrl: 'https://lt.example', libreTranslateApiKey: 'fake-lt-key');
@@ -189,7 +197,11 @@ final class RuntimeConfigMachineTranslatorTest extends TestCase
         $throttled->translate('b', 'en', 'es');
         self::assertLessThan(1.0, microtime(true) - $start, 'Interval 0 from the provider wins over the constructor value.');
 
+        // Zero to positive: the call made with interval 0 still counts as the previous call.
         $this->provider->config = new TranslationYamlToolsConfig(deeplAuthKey: self::KEY, minIntervalMs: 50);
+        $start                  = microtime(true);
+        $throttled->translate('z', 'en', 'es');
+        self::assertGreaterThanOrEqual(0.04, microtime(true) - $start);
         $throttled->translate('c', 'en', 'es');
         $start = microtime(true);
         $throttled->translate('d', 'en', 'es');

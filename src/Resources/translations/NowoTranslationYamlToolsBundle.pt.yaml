@@ -87,6 +87,7 @@ settings:
     libretranslate_base_url: "URL do servidor LibreTranslate"
     libretranslate_base_url_help: "O seu host deve constar de libretranslate_allowed_hosts."
     libretranslate_api_key: "Chave da API LibreTranslate"
+    libretranslate_api_key_help: "Guardada cifrada. Deixe vazio para manter a chave guardada; apague-a para voltar a usar libretranslate_api_key da configuração do bundle."
     machine_translation_http_timeout: "Tempo limite HTTP (segundos)"
     machine_translation_min_interval_ms: "Pausa mínima entre pedidos (ms)"
     machine_translation_max_requests_per_run: "Máximo de textos por execução de fill-missing"

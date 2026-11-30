@@ -10,16 +10,26 @@ use Nowo\TranslationYamlToolsBundle\MachineTranslation\LibreTranslateBaseUrlGuar
 use SensitiveParameter;
 
 use function array_key_exists;
+use function array_unique;
+use function array_values;
 use function in_array;
 use function is_finite;
 use function is_string;
+use function json_encode;
 use function max;
 use function min;
 use function parse_url;
 use function preg_match;
+use function rawurlencode;
 use function str_replace;
 use function strtolower;
+use function substr;
 use function trim;
+use function urlencode;
+
+use const JSON_THROW_ON_ERROR;
+use const JSON_UNESCAPED_SLASHES;
+use const JSON_UNESCAPED_UNICODE;
 
 /**
  * Effective runtime settings returned by {@see TranslationYamlToolsConfigProviderInterface} (1.20, REQ-RUNTIME-004).
@@ -272,7 +282,14 @@ final readonly class TranslationYamlToolsConfig implements JsonSerializable
     {
         foreach ([$this->deeplAuthKey, $this->googleTranslateApiKey, $this->libreTranslateApiKey] as $secret) {
             if ($secret !== null) {
-                $message = str_replace($secret, self::REDACTED, $message);
+                // Raw, URL-encoded (query strings) and JSON-escaped (response bodies) forms.
+                $message = str_replace(array_values(array_unique([
+                    $secret,
+                    rawurlencode($secret),
+                    urlencode($secret),
+                    substr(json_encode($secret, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR), 1, -1),
+                    substr(json_encode($secret, JSON_THROW_ON_ERROR), 1, -1),
+                ])), self::REDACTED, $message);
             }
         }
 

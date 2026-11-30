@@ -40,7 +40,10 @@ final class LibreTranslateMachineTranslator implements MachineTranslatorInterfac
         private readonly float $httpTimeout = 30.0,
         private readonly ?TranslationYamlToolsConfigProviderInterface $config = null,
     ) {
-        $this->baseUrlGuard?->assertAllowed($this->baseUrl);
+        // With a provider the effective URL is checked before each request instead (translate()).
+        if (!$this->config instanceof TranslationYamlToolsConfigProviderInterface) {
+            $this->baseUrlGuard?->assertAllowed($this->baseUrl);
+        }
     }
 
     /**

@@ -15,6 +15,7 @@ use function json_encode;
 use function print_r;
 use function serialize;
 use function str_repeat;
+use function urlencode;
 
 use const INF;
 use const JSON_THROW_ON_ERROR;
@@ -167,6 +168,15 @@ final class TranslationYamlToolsConfigTest extends TestCase
 
         self::assertSame('a [redacted] b [redacted] c [redacted]', $config->redact('a ' . self::KEY . ' b g-key c bad key'));
         self::assertSame('nothing', (new TranslationYamlToolsConfig())->redact('nothing'));
+
+        // Encoded forms: query string (Google ?key=) and JSON-escaped response bodies.
+        $secret = 'k+/"\\=&x';
+        $odd    = new TranslationYamlToolsConfig(libreTranslateApiKey: $secret);
+        self::assertSame('url=[redacted]', $odd->redact('url=k%2B%2F%22%5C%3D%26x'));
+        self::assertSame('form=[redacted]', $odd->redact('form=' . urlencode($secret)));
+        self::assertSame('{"api_key":"[redacted]"}', $odd->redact('{"api_key":"k+/\\"\\\\=&x"}'));
+        self::assertSame('{"api_key":"[redacted]"}', $odd->redact((string) json_encode(['api_key' => $secret])));
+        self::assertStringNotContainsString('=&x', $odd->redact('raw ' . $secret));
     }
 
     public function testSecretsNeverAppearInDumpsJsonOrExports(): void

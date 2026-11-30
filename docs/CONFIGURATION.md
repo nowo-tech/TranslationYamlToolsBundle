@@ -121,7 +121,7 @@ nowo_translation_yaml_tools:
 
 ## Runtime settings (REQ-RUNTIME-004)
 
-Since 1.20 every env-style setting of the bundle is served by one port, `Nowo\TranslationYamlToolsBundle\Settings\TranslationYamlToolsConfigProviderInterface` (`current(): TranslationYamlToolsConfig`). The bundle asks it **on every use**: each DeepL / Google / LibreTranslate request, each `fill-missing` run, each rebuild of the override map, each override form. A value changed in the database therefore applies to the next use, without a cache clear, a container rebuild or a worker restart (REQ-RUNTIME-002).
+Since 1.20 every env-style setting of the bundle is served by one port, `Nowo\TranslationYamlToolsBundle\Settings\TranslationYamlToolsConfigProviderInterface` (`current(): TranslationYamlToolsConfig`). The bundle asks it **on every use**: each DeepL / Google / LibreTranslate request, each `fill-missing` run, each rebuild of the override map, each override form. A value changed in the database therefore applies to the next use, without a cache clear, a container rebuild or a worker restart (REQ-RUNTIME-002). One exception: `overrides_cache_ttl` is read when the override map is rebuilt, so a new TTL does not change the expiry of an entry that is already cached. It applies once that entry expires or a text write (or `TranslationOverrides::invalidate()`) drops it.
 
 | Source | When | Behaviour |
 |--------|------|-----------|
@@ -170,7 +170,7 @@ nowo_translation_yaml_tools:
 
 The bundle then registers the `translation_yaml_tools` section (Pro / Free DeepL plan as a choice, the three keys as encrypted secrets, the URL, timeout, pacing and limits with the same ranges as the clamps). Leave a field empty to keep using this configuration / env. A host that does not set `source: instance_settings` sees no change, even with Instance Settings installed. If the store cannot be read, the configured values apply and a warning is logged (exception class only, never a value).
 
-A DeepL endpoint from the database must be one of the official URLs, so a database edit cannot send the key to another host; any other URL (a local mock, a proxy) stays possible through `deepl_endpoint` in YAML / env. A LibreTranslate URL from the database is checked on every call against `libretranslate_allowed_hosts` and `libretranslate_allow_http`, which stay env-only.
+A DeepL endpoint from the database must be one of the official URLs, so a database edit cannot send the key to another host; any other URL (a local mock, a proxy) stays possible through `deepl_endpoint` in YAML / env. A LibreTranslate URL from the database is checked on every call against `libretranslate_allowed_hosts` and `libretranslate_allow_http`, which stay env-only. That allowlist also accepts subdomains of a listed host: list the exact LibreTranslate host, not a parent domain whose subdomains someone else could control.
 
 Rotating a key: create the new key at the provider, save it in the section (or the env), then revoke the old one at the provider. The next request uses the new key; there is no inbound credential to keep valid for a window.
 
@@ -185,6 +185,12 @@ services:
 ```
 
 ```php
+namespace App\Translation;
+
+use Nowo\TranslationYamlToolsBundle\Settings\ConfiguredTranslationYamlToolsConfigProvider;
+use Nowo\TranslationYamlToolsBundle\Settings\TranslationYamlToolsConfig;
+use Nowo\TranslationYamlToolsBundle\Settings\TranslationYamlToolsConfigProviderInterface;
+
 final class DatabaseTranslationToolsSettings implements TranslationYamlToolsConfigProviderInterface
 {
     public function __construct(private readonly MySettingsStore $store, private readonly ConfiguredTranslationYamlToolsConfigProvider $fallback) {}

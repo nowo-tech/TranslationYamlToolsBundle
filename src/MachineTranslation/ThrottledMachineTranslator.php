@@ -34,14 +34,14 @@ final class ThrottledMachineTranslator implements MachineTranslatorInterface
     {
         $minIntervalMs = $this->config?->current()->minIntervalMs() ?? max(0, $this->minIntervalMs);
         if ($minIntervalMs > 0) {
-            $now  = microtime(true);
-            $wait = ($this->lastCallAt + ($minIntervalMs / 1000.0)) - $now;
+            $wait = ($this->lastCallAt + ($minIntervalMs / 1000.0)) - microtime(true);
             if ($wait > 0) {
                 usleep((int) round($wait * 1_000_000));
             }
-            // @igor-ignore - Not shared worker service state.
-            $this->lastCallAt = microtime(true);
         }
+        // Recorded on every call (also with interval 0), so a raised interval applies from the very next call.
+        // @igor-ignore - Not shared worker service state.
+        $this->lastCallAt = microtime(true);
 
         return $this->inner->translate($text, $sourceLocale, $targetLocale);
     }

@@ -87,6 +87,7 @@ settings:
     libretranslate_base_url: "LibreTranslate server URL"
     libretranslate_base_url_help: "Its host must be listed in libretranslate_allowed_hosts."
     libretranslate_api_key: "LibreTranslate API key"
+    libretranslate_api_key_help: "Stored encrypted. Leave empty to keep the stored key; clear it to use libretranslate_api_key from the bundle configuration again."
     machine_translation_http_timeout: "HTTP timeout (seconds)"
     machine_translation_min_interval_ms: "Minimum delay between requests (ms)"
     machine_translation_max_requests_per_run: "Maximum strings per fill-missing run"

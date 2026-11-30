@@ -359,7 +359,7 @@ nowo_translation_yaml_tools:
 Since 1.20 the DeepL / Google / LibreTranslate keys, the DeepL endpoint, the timeout, the pacing, the fill-missing limit and the override cache TTL / maximum length come from `TranslationYamlToolsConfigProviderInterface`, read on every use (REQ-RUNTIME-004). Three ways to serve them:
 
 1. **Env / YAML (default).** Set `DEEPL_AUTH_KEY` (or `GOOGLE_TRANSLATE_API_KEY`) in `.env.local` or your secret manager, and the other values in `nowo_translation_yaml_tools`.
-2. **Instance Settings.** With nowo-tech/instance-settings-bundle, set `runtime_settings.source: instance_settings`. An admin then edits the **Translation tools** section: the keys are stored encrypted, the DeepL plan (Pro / Free) is a choice, and empty fields fall back to env / YAML. A saved value is used by the next request, even in a FrankenPHP worker.
+2. **Instance Settings.** With nowo-tech/instance-settings-bundle, set `runtime_settings.source: instance_settings`. An admin then edits the **Translation tools** section: the keys are stored encrypted, the DeepL plan (Pro / Free) is a choice, and empty fields fall back to env / YAML. A saved value is used by the next request, even in a FrankenPHP worker. The exception is the override cache TTL: it applies when the override map is next rebuilt, after the cached entry expires or a text write drops it.
 3. **Your provider.** Alias the port to your service (see [CONFIGURATION](CONFIGURATION.md#host-provider-alias)).
 
 Whatever the source, the bundle validates the values. A missing or invalid DeepL key stops `fill-missing` with a clear error before any request is sent, and keys never appear in error messages or logs.
