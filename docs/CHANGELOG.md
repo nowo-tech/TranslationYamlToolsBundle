@@ -69,14 +69,38 @@ All notable changes to this project are documented in this file.
 - Runtime settings through a provider port (REQ-RUNTIME-004, wave 1). `TranslationYamlToolsConfigProviderInterface` serves every env-style setting: the DeepL, Google and LibreTranslate keys, the DeepL endpoint (Pro / Free), the LibreTranslate URL, the HTTP timeout, the pacing interval, the fill-missing run limit, and the override cache TTL and maximum length. The bundle asks it on every use, so a changed value applies to the next request, run or form without a rebuild or a worker restart.
 - `ConfiguredTranslationYamlToolsConfigProvider` is the default: bundle configuration plus `DEEPL_AUTH_KEY` / `GOOGLE_TRANSLATE_API_KEY`, as in 1.19. With `runtime_settings.source: instance_settings` (needs nowo-tech/instance-settings-bundle, now suggested) the `translation_yaml_tools` Instance Settings section is read first. Its keys are encrypted secrets, and every empty field falls back to the configuration. A database DeepL endpoint must be an official DeepL URL. A host can alias the port to its own provider.
 - `TranslationYamlToolsSettings::SETTINGS` / `settings()` / `runtimeKeys()` declare the settings in code. The same table is in [CONFIGURATION](CONFIGURATION.md#declared-settings), with type, default, secret and env-only columns. Compile-time wiring and security controls are env-only.
-- `TranslationYamlToolsConfig` validates and clamps every value it gets from a provider. A missing or invalid DeepL key fails closed: no request is sent, and the error names the setting, never the key. The same applies to Google, and to an invalid LibreTranslate key. Secrets are redacted in dumps, `json_encode()` and HTTP or API error texts, and the object refuses serialization.
+- Outbound endpoints are guarded by the bundle, whatever the provider (REQ-RUNTIME-004 rule 8, audit ZFK). DeepL sends the key only to an official DeepL URL or to exactly the configured `deepl_endpoint`. Redirects are never followed (`max_redirects: 0`) on DeepL, Google and LibreTranslate. The LibreTranslate base URL must be an origin plus a plain path on a canonical host. Its requests go through `NoPrivateNetworkHttpClient`. Two new env-only switches relax this: `libretranslate_allow_custom_port` and `libretranslate_allow_private_network`.
+- `TranslationYamlToolsConfig` validates and clamps every value it gets from a provider. A missing or invalid DeepL key fails closed: no request is sent, and the error names the setting, never the key. The same applies to Google, and to an invalid LibreTranslate key. Each key is held in a `SensitiveValue` (PHP `SensitiveParameterValue`), so Symfony VarDumper, the profiler, `var_dump()` and `json_encode()` never show it, and serialization is refused. HTTP and API error texts are redacted in every encoded form (raw, URL-encoded, Symfony query form, JSON-escaped). The Instance Settings provider logs a warning, without the value, when it drops a stored non-official DeepL endpoint.
 
 ### Changed
 
 - Machine-translation transport and HTTP errors are rethrown as `RuntimeException`, with any configured key redacted and no previous exception. Before, the HttpClient exception was thrown as is, and for Google its message carried the `?key=` URL.
 - An unset `DEEPL_AUTH_KEY` or `GOOGLE_TRANSLATE_API_KEY` no longer breaks building the machine-translation services. The key is reported missing only when that backend is used.
 - The LibreTranslate URL is checked against `libretranslate_allowed_hosts` on every call, not only when the service is built.
-- Dependencies (from Dependabot #99–#104, within the existing constraints): `nowo-tech/transaction-doctrine` 1.10.1, `twig/extra-bundle` 3.31.0, `phpstan/phpstan-phpunit` 2.1.5, `rector/rector` 2.9.2, `vincentlanglet/twig-cs-fixer` 4.2.0 and `nowo-tech/phpstan-frankenphp` 1.4.0 in the lock file, plus the demo e2e `@axe-core/playwright` 4.14.1. `nowo-tech/instance-settings-bundle` ^1.25 is a dev dependency.
+- The LibreTranslate base URL is now limited to an origin plus a plain path. The guard rejects a query, a fragment, percent-encoding, a non-canonical host and a non-default port (unless the port switch is set). Private-network targets are blocked by default (see UPGRADING).
+- Dependencies: lock refresh within the existing constraints (Dependabot #99–#104 folded in).
+  - Runtime packages:
+    - `nowo-tech/ui-kit-bundle` 2.59.0 → 2.79.0
+    - `nowo-tech/form-kit-bundle` 2.23.0 → 2.25.2
+    - `nowo-tech/transaction-doctrine` 1.8.1 → 1.10.1
+    - `nowo-tech/transaction-contract` 1.0.1 → 1.1.0
+    - `twig/twig` 3.30.0 → 3.31.1
+    - `twig/extra-bundle` 3.29.0 → 3.31.0
+    - Symfony 7.4 patch releases (7.4.24 / 7.4.25)
+  - Dev packages:
+    - `doctrine/orm` 3.7.6 → 3.8.0
+    - `doctrine/doctrine-bundle` 2.19.4
+    - `phpstan/phpstan-phpunit` 2.1.5
+    - `phpstan/phpstan-symfony` 2.1.3
+    - `rector/rector` 2.9.2
+    - `phpunit/phpunit` 10.5.67
+    - `nikic/php-parser` 5.10.0
+    - `vincentlanglet/twig-cs-fixer` 4.2.0
+    - `nowo-tech/phpstan-frankenphp` 1.4.0
+    - the Instance Settings chain: `nowo-tech/instance-settings-bundle` 1.25.0, `nowo-tech/doctrine-encrypt-bundle` 2.16.0, `paragonie/halite` 5.2.0, `symfony/polyfill-intl-idn`, `symfony/mime`, `egulias/email-validator`
+  - Demo e2e: `@axe-core/playwright` 4.14.1.
+  - New dev dependencies: `nowo-tech/instance-settings-bundle` ^1.25 and `symfony/var-dumper`.
+  - New `conflict`: `nowo-tech/instance-settings-bundle` <1.25.
 
 - PHP 8.6: `composer.json` allows PHP below 8.7 (was below 8.6). CI adds a forward-compatibility workflow with a
   PHP 8.6 cell and a Symfony 8.2 cell (both stable, no allowed failures).

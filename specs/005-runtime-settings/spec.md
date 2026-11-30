@@ -42,9 +42,10 @@ As an instance admin, I paste the DeepL key (and pick Pro or Free) in the Instan
 - **FR-003** (rule 3): values are read on every use. Env keys use `env(default::…)` and are checked at use, never at compile time. No provider memoizes across requests.
 - **FR-004** (rule 4): the port is an alias, and a host alias wins.
 - **FR-005** (rule 5): `TranslationYamlToolsSettings::SETTINGS` and the table in CONFIGURATION.md list the same keys, types, secret flags and env-only flags. A test checks that they match.
-- **FR-006** (rule 6): compile-time wiring (`runtime_settings.source`, backend choice, feature and route switches, cache pool, entity manager) and security controls (`libretranslate_allowed_hosts`, `libretranslate_allow_http`, `allow_unauthenticated`) are env-only. A database LibreTranslate URL is checked against the env-only allowlist on every call.
-- **FR-007** (rule 7): keys are encrypted Instance Settings secrets. They are redacted in dumps, JSON and error texts, and the value object cannot be serialized.
-- **FR-008** (rule 8): `TranslationYamlToolsConfig` validates and clamps every value. A missing or invalid DeepL or Google key, or an invalid LibreTranslate key, fails closed.
+- **FR-006** (rule 6): compile-time wiring (`runtime_settings.source`, backend choice, feature and route switches, cache pool, entity manager) and security controls (`libretranslate_allowed_hosts`, `libretranslate_allow_http`, `libretranslate_allow_custom_port`, `libretranslate_allow_private_network`, `allow_unauthenticated`) are env-only. A database LibreTranslate URL is checked against the env-only allowlist on every call.
+- **FR-007** (rule 7): keys are encrypted Instance Settings secrets. In memory each key is a `SensitiveValue` (PHP `SensitiveParameterValue`), so var_dump / print_r / var_export / Symfony VarDumper and the profiler never show it; JSON shows `[redacted]`; serialization is refused. Error texts are redacted (raw, URL-encoded, Symfony query form, JSON-escaped).
+- **FR-007b** (rule 8, audit ZFK-M1/M2/L1): outbound endpoints are guarded by the bundle whatever the provider. DeepL: official URLs or exactly the configured `deepl_endpoint`. LibreTranslate: env-only host allowlist, https unless `libretranslate_allow_http`, default port unless `libretranslate_allow_custom_port`, origin plus plain path only, canonical ASCII host, private / loopback / link-local blocked (`NoPrivateNetworkHttpClient`) unless `libretranslate_allow_private_network`. Google: fixed URL. No redirects followed (`max_redirects: 0`).
+- **FR-008** (rule 9): `TranslationYamlToolsConfig` validates and clamps every value. A missing or invalid DeepL or Google key, or an invalid LibreTranslate key, fails closed.
 
 ## Success Criteria
 

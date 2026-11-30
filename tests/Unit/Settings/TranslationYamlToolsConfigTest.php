@@ -177,6 +177,10 @@ final class TranslationYamlToolsConfigTest extends TestCase
         self::assertSame('{"api_key":"[redacted]"}', $odd->redact('{"api_key":"k+/\\"\\\\=&x"}'));
         self::assertSame('{"api_key":"[redacted]"}', $odd->redact((string) json_encode(['api_key' => $secret])));
         self::assertStringNotContainsString('=&x', $odd->redact('raw ' . $secret));
+
+        // Audit ZFK-L3: Symfony HttpClient's own query form (RFC 3986, then "/" ":" "@"... decoded back).
+        $google = new TranslationYamlToolsConfig(googleTranslateApiKey: 'FIXTURE-GOOGLE/KEY+1');
+        self::assertSame('Idle timeout for "https://g.example/t?key=[redacted]".', $google->redact('Idle timeout for "https://g.example/t?key=FIXTURE-GOOGLE/KEY%2B1".'));
     }
 
     public function testSecretsNeverAppearInDumpsJsonOrExports(): void

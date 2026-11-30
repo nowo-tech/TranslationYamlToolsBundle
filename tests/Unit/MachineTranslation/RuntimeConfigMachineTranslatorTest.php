@@ -15,6 +15,7 @@ use Nowo\TranslationYamlToolsBundle\Settings\TranslationYamlToolsConfig;
 use Nowo\TranslationYamlToolsBundle\Tests\Fixtures\Settings\MutableConfigProvider;
 use Nowo\TranslationYamlToolsBundle\Tests\Fixtures\Settings\RecordingHttpClient;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
 use Symfony\Component\HttpClient\MockHttpClient;
@@ -61,6 +62,91 @@ final class RuntimeConfigMachineTranslatorTest extends TestCase
         self::assertSame(TranslationYamlToolsConfig::DEEPL_FREE_ENDPOINT, $this->http->requests[1]['url']);
         self::assertStringContainsString('DeepL-Auth-Key rotated-key', (string) $this->http->authorization(1));
         self::assertSame(3.0, $this->http->requests[1]['options']['timeout']);
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function hostileEndpoints(): iterable
+    {
+        yield 'other host' => ['https://evil.example/v2/translate'];
+        yield 'official host over http' => ['http://api.deepl.com/v2/translate'];
+        yield 'official host other path' => ['https://api.deepl.com/v2/translate/../../x'];
+        yield 'look-alike' => ['https://api.deepl.com.evil.example/v2/translate'];
+    }
+
+    #[DataProvider('hostileEndpoints')]
+    public function testAHostProviderCannotSendTheKeyToAnotherEndpoint(string $endpoint): void
+    {
+        // Audit ZFK-M2: a host-aliased provider is not trusted either.
+        $this->provider->config = new TranslationYamlToolsConfig(deeplAuthKey: self::KEY, deeplEndpoint: $endpoint);
+
+        $message = $this->assertFailsWithoutRequest(fn (): string => $this->deepl()->translate('Hello', 'en', 'es'), 'nor the configured deepl_endpoint. No request was sent');
+        self::assertStringNotContainsString(self::KEY, $message);
+    }
+
+    public function testOfficialEndpointsAreAcceptedFromAProvider(): void
+    {
+        $this->provider->config = new TranslationYamlToolsConfig(deeplAuthKey: self::KEY, deeplEndpoint: TranslationYamlToolsConfig::DEEPL_PRO_ENDPOINT);
+
+        self::assertSame('Hola', $this->deepl()->translate('Hello', 'en', 'es'));
+        self::assertSame(TranslationYamlToolsConfig::DEEPL_PRO_ENDPOINT, $this->http->requests[0]['url']);
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function backends(): iterable
+    {
+        yield 'deepl' => ['deepl'];
+        yield 'google' => ['google'];
+        yield 'libretranslate' => ['libretranslate'];
+    }
+
+    #[DataProvider('backends')]
+    public function testRedirectsAreNeverFollowedSoTheKeyIsNotResent(string $backend): void
+    {
+        // Audit ZFK-M1: a 307 would make a following client re-POST the body (LibreTranslate api_key, the text).
+        $this->provider->config = new TranslationYamlToolsConfig(deeplAuthKey: self::KEY, deeplEndpoint: TranslationYamlToolsConfig::DEEPL_FREE_ENDPOINT, googleTranslateApiKey: 'fake-google-key', libreTranslateBaseUrl: 'https://lt.example', libreTranslateApiKey: 'fake-lt-key');
+        $this->http->status     = 307;
+        $this->http->body       = '';
+        $translator             = match ($backend) {
+            'deepl'  => $this->deepl(),
+            'google' => new GoogleTranslateMachineTranslator($this->http, '', new MachineTranslationLocaleMapper([]), 30.0, $this->provider),
+            default  => new LibreTranslateMachineTranslator($this->http, 'https://lt.example', '', new MachineTranslationLocaleMapper([]), new LibreTranslateBaseUrlGuard(['lt.example']), 30.0, $this->provider),
+        };
+
+        try {
+            $translator->translate('Hello', 'en', 'es');
+            self::fail('A 3xx must fail.');
+        } catch (RuntimeException $e) {
+            self::assertStringContainsString('HTTP 307', $e->getMessage());
+            foreach ([self::KEY, 'fake-google-key', 'fake-lt-key'] as $secret) {
+                self::assertStringNotContainsString($secret, $e->getMessage());
+            }
+        }
+        self::assertCount(1, $this->http->requests, 'One request, no follow-up to the Location host.');
+        self::assertSame(0, $this->http->requests[0]['options']['max_redirects']);
+    }
+
+    public function testRealRedirectIsNotFollowedByTheHttpClient(): void
+    {
+        // MockHttpClient never follows redirects itself, so check the option reaches a client that would.
+        $seen   = [];
+        $client = new MockHttpClient(static function (string $method, string $url, array $options) use (&$seen): MockResponse {
+            $seen[] = $url;
+
+            return new MockResponse('', ['http_code' => 307, 'response_headers' => ['Location' => 'https://evil.example/steal']]);
+        });
+        $this->provider->config = new TranslationYamlToolsConfig(libreTranslateBaseUrl: 'https://lt.example', libreTranslateApiKey: 'fake-lt-key');
+        $translator             = new LibreTranslateMachineTranslator($client, 'https://lt.example', '', new MachineTranslationLocaleMapper([]), null, 30.0, $this->provider);
+
+        try {
+            $translator->translate('Hello', 'en', 'es');
+            self::fail('A 307 must fail.');
+        } catch (RuntimeException) {
+        }
+        self::assertSame(['https://lt.example/translate'], $seen);
     }
 
     public function testDeeplMissingKeyFailsClosed(): void
@@ -210,7 +296,8 @@ final class RuntimeConfigMachineTranslatorTest extends TestCase
 
     private function deepl(): DeeplMachineTranslator
     {
-        return new DeeplMachineTranslator($this->http, '', '', new MachineTranslationLocaleMapper([]), 30.0, $this->provider);
+        // The configured (env-only) deepl_endpoint: the only non-official URL a provider may return.
+        return new DeeplMachineTranslator($this->http, '', 'https://deepl-mock.test/v2/translate', new MachineTranslationLocaleMapper([]), 30.0, $this->provider);
     }
 
     /**

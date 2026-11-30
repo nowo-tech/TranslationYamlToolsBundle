@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Nowo\TranslationYamlToolsBundle\MachineTranslation;
 
+use Nowo\TranslationYamlToolsBundle\Settings\SensitiveValue;
 use Nowo\TranslationYamlToolsBundle\Settings\TranslationYamlToolsConfig;
 use Nowo\TranslationYamlToolsBundle\Settings\TranslationYamlToolsConfigProviderInterface;
 use Nowo\TranslationYamlToolsBundle\Settings\TranslationYamlToolsSettings;
@@ -31,14 +32,18 @@ final class GoogleTranslateMachineTranslator implements MachineTranslatorInterfa
 {
     private const ENDPOINT = 'https://translation.googleapis.com/language/translate/v2';
 
+    /** Constructor key (used without a provider), held so dumps never show it (audit ZFK-L2). */
+    private readonly SensitiveValue $apiKey;
+
     public function __construct(
         private readonly HttpClientInterface $httpClient,
         #[SensitiveParameter]
-        private readonly string $apiKey,
+        string $apiKey,
         private readonly MachineTranslationLocaleMapper $localeMapper,
         private readonly float $httpTimeout = 30.0,
         private readonly ?TranslationYamlToolsConfigProviderInterface $config = null,
     ) {
+        $this->apiKey = new SensitiveValue($apiKey);
     }
 
     /**
@@ -57,9 +62,11 @@ final class GoogleTranslateMachineTranslator implements MachineTranslatorInterfa
             $response = $this->httpClient->request('POST', self::ENDPOINT, [
                 'timeout'      => $config->httpTimeout(),
                 'max_duration' => $config->httpTimeout(),
-                'query'        => ['key' => $config->googleTranslateApiKey()],
-                'headers'      => ['Content-Type' => 'application/json'],
-                'json'         => [
+                // Rule 8 (audit ZFK-M1): never follow a redirect; a 3xx is a failure (the key / text are not re-sent).
+                'max_redirects' => 0,
+                'query'         => ['key' => $config->googleTranslateApiKey()],
+                'headers'       => ['Content-Type' => 'application/json'],
+                'json'          => [
                     'q'      => [$text],
                     'source' => $this->resolveLocaleForApi($sourceLocale),
                     'target' => $this->resolveLocaleForApi($targetLocale),
@@ -96,7 +103,7 @@ final class GoogleTranslateMachineTranslator implements MachineTranslatorInterfa
     private function config(): TranslationYamlToolsConfig
     {
         return $this->config?->current() ?? new TranslationYamlToolsConfig(
-            googleTranslateApiKey: $this->apiKey,
+            googleTranslateApiKey: $this->apiKey->reveal(),
             httpTimeout: $this->httpTimeout,
         );
     }

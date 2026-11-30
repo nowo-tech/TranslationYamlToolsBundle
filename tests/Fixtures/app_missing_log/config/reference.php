@@ -1350,6 +1350,8 @@ use Symfony\Component\Config\Loader\ParamConfigurator as Param;
  *     libretranslate_api_key?: scalar|Param|null, // Optional LibreTranslate API key (empty for public instances that do not require one). // Default: ""
  *     libretranslate_allowed_hosts?: list<scalar|Param|null>,
  *     libretranslate_allow_http?: bool|Param, // When true, allows http:// LibreTranslate URLs (local/dev only). Default https-only. // Default: false
+ *     libretranslate_allow_custom_port?: bool|Param, // 1.20 (REQ-RUNTIME-004 rule 8): when true, libretranslate_base_url may use a non-default port (e.g. a self-hosted :5000). Env-only security switch; literal boolean. // Default: false
+ *     libretranslate_allow_private_network?: bool|Param, // 1.20 (REQ-RUNTIME-004 rule 8): when true, LibreTranslate requests may reach private, loopback and link-local addresses (a self-hosted server in Docker or on the LAN). Default false: the client is wrapped in NoPrivateNetworkHttpClient. Env-only security switch; literal boolean. // Default: false
  *     machine_translation_locale_map?: list<scalar|Param|null>,
  *     machine_translator_by_locale?: list<"google"|"deepl"|"libretranslate"|Param>,
  *     missing_translation_log?: bool|array{ // Record runtime missing keys (id, domain, locale) in Doctrine table {table_prefix}missing_log; decorate translator and flush on kernel terminate

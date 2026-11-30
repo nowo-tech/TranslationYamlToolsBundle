@@ -90,6 +90,28 @@ Behaviour changes to check:
 - **Key validation.** A key must be 1–512 printable characters without spaces (surrounding whitespace is trimmed). A key that does not match is refused before any request, so a stray inner space or newline in `.env` now fails with "API key is invalid" instead of a 403 from the provider.
 - **DeepL endpoint validation.** `deepl_endpoint` must be an absolute `http(s)` URL without credentials or fragment. Otherwise DeepL calls fail with "DeepL endpoint is not an absolute http(s) URL".
 - **Unset key variables.** `DEEPL_AUTH_KEY` and `GOOGLE_TRANSLATE_API_KEY` are read with `env(default::…)`. An unset variable no longer stops the machine-translation services from being built. It is reported as a missing key when that backend is used.
+- **Clamped ranges.** Values beyond these bounds are now clamped. `Configuration` has no upper bound for the first three, so a larger configured value is silently lowered.
+
+  | Setting | Allowed range |
+  |---------|---------------|
+  | `machine_translation_max_requests_per_run` | at most 1,000,000 |
+  | `overrides.cache_ttl` | at most 31,536,000 s (one year) |
+  | `overrides.max_length` | 1 to 1,000,000 |
+  | `machine_translation_http_timeout` | 1 to 300 |
+  | `machine_translation_min_interval_ms` | 0 to 60,000 |
+- **LibreTranslate URL and network (REQ-RUNTIME-004 rule 8).** `libretranslate_base_url` must now be an origin plus an optional plain path: no query, fragment, percent-encoding or non-ASCII host. A non-default port needs `libretranslate_allow_custom_port: true`. Requests go through `NoPrivateNetworkHttpClient`, so a self-hosted server on a private, loopback or Docker address needs `libretranslate_allow_private_network: true`. Both switches are env-only literal booleans. A self-hosted `http://libretranslate:5000` therefore needs all of:
+
+  ```yaml
+  nowo_translation_yaml_tools:
+      libretranslate_base_url: 'http://libretranslate:5000'
+      libretranslate_allowed_hosts: [libretranslate]
+      libretranslate_allow_http: true
+      libretranslate_allow_custom_port: true
+      libretranslate_allow_private_network: true
+  ```
+- **Redirects.** DeepL, Google and LibreTranslate requests no longer follow redirects (`max_redirects: 0`). A 3xx answer fails like any other non-2xx answer.
+- **DeepL endpoint from a provider.** A host provider (or Instance Settings) can only select an official DeepL URL or exactly the configured `deepl_endpoint`. Anything else is refused before a request is sent.
+- **Instance Settings floor.** `composer.json` now declares `conflict: nowo-tech/instance-settings-bundle <1.25`.
 - **Constructors.** `DeeplMachineTranslator`, `GoogleTranslateMachineTranslator`, `LibreTranslateMachineTranslator`, `ThrottledMachineTranslator`, `TranslationYamlFillMissingCommand`, `TranslationOverrides` and `TranslationOverrideController` take an optional last argument, `?TranslationYamlToolsConfigProviderInterface $config`. With it, the scalar arguments are ignored. Code that builds these classes by hand keeps working unchanged.
 
 Optional, to serve the settings from the database:

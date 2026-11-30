@@ -16,6 +16,7 @@ use Nowo\TranslationYamlToolsBundle\Entity\MissingTranslationLog;
 use Nowo\TranslationYamlToolsBundle\EventListener\TranslationYamlToolsConflictListener;
 use Nowo\TranslationYamlToolsBundle\EventSubscriber\EntityManagerBoundarySubscriber;
 use Nowo\TranslationYamlToolsBundle\MachineTranslation\LibreTranslateBaseUrlGuard;
+use Nowo\TranslationYamlToolsBundle\MachineTranslation\LibreTranslateMachineTranslator;
 use Nowo\TranslationYamlToolsBundle\MachineTranslation\MachineTranslationLocaleMapper;
 use Nowo\TranslationYamlToolsBundle\Repository\MissingTranslationLogRepository;
 use Nowo\TranslationYamlToolsBundle\Security\ConfigurableMissingLogUiAccessChecker;
@@ -40,7 +41,9 @@ use Symfony\Component\DependencyInjection\Extension\PrependExtensionInterface;
 use Symfony\Component\DependencyInjection\Loader\YamlFileLoader;
 use Symfony\Component\DependencyInjection\Reference;
 use Symfony\Component\HtmlSanitizer\HtmlSanitizer;
+use Symfony\Component\HttpClient\NoPrivateNetworkHttpClient;
 use Symfony\Component\Messenger\MessageBusInterface;
+use Symfony\Contracts\HttpClient\HttpClientInterface;
 
 use function array_key_exists;
 use function array_keys;
@@ -206,11 +209,16 @@ final class NowoTranslationYamlToolsExtension extends Extension implements Prepe
         /** @var list<string> $ltAllowedHosts */
         $ltAllowedHosts = array_values(array_map('strval', $config['libretranslate_allowed_hosts']));
         $ltAllowHttp    = (bool) $config['libretranslate_allow_http'];
+        // 1.20 (REQ-RUNTIME-004 rule 8, audit ZFK-M1/L1): env-only security switches, literal booleans only.
+        $ltAllowCustomPort     = $this->literalBool($config['libretranslate_allow_custom_port'], 'libretranslate_allow_custom_port');
+        $ltAllowPrivateNetwork = $this->literalBool($config['libretranslate_allow_private_network'], 'libretranslate_allow_private_network');
         $container->setParameter('nowo_translation_yaml_tools.libretranslate_allowed_hosts', $ltAllowedHosts);
         $container->setParameter('nowo_translation_yaml_tools.libretranslate_allow_http', $ltAllowHttp);
+        $container->setParameter('nowo_translation_yaml_tools.libretranslate_allow_custom_port', $ltAllowCustomPort);
+        $container->setParameter('nowo_translation_yaml_tools.libretranslate_allow_private_network', $ltAllowPrivateNetwork);
 
         try {
-            (new LibreTranslateBaseUrlGuard($ltAllowedHosts, $ltAllowHttp))
+            (new LibreTranslateBaseUrlGuard($ltAllowedHosts, $ltAllowHttp, $ltAllowCustomPort))
                 ->assertAllowed((string) $config['libretranslate_base_url']);
         } catch (InvalidArgumentException $e) {
             throw new InvalidConfigurationException($e->getMessage(), 0, $e);
@@ -286,6 +294,13 @@ final class NowoTranslationYamlToolsExtension extends Extension implements Prepe
 
         $loader = new YamlFileLoader($container, new FileLocator(__DIR__ . '/../Resources/config'));
         $loader->load('services.yaml');
+        if (!$ltAllowPrivateNetwork) {
+            // Private, loopback and link-local targets (also after DNS resolution) are refused for LibreTranslate.
+            $container->register('nowo_translation_yaml_tools.libretranslate.http_client', NoPrivateNetworkHttpClient::class)
+                ->setArguments([new Reference(HttpClientInterface::class)]);
+            $container->getDefinition(LibreTranslateMachineTranslator::class)
+                ->setArgument('$httpClient', new Reference('nowo_translation_yaml_tools.libretranslate.http_client'));
+        }
         /** @var array{source: string} $runtimeSettings */
         $runtimeSettings = $config['runtime_settings'];
         $this->registerConfigProvider($container, $runtimeSettings['source']);

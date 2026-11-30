@@ -23,6 +23,7 @@ use function preg_match;
 use function rawurlencode;
 use function str_replace;
 use function strtolower;
+use function strtr;
 use function substr;
 use function trim;
 use function urlencode;
@@ -40,9 +41,9 @@ use const JSON_UNESCAPED_UNICODE;
  * characters without spaces. An invalid key is never used: the translator refuses to send the request
  * ({@see self::secretProblem()}).
  *
- * Secrets never leave the object by accident: they are private, `var_dump()` / `print_r()` / `dump()`
- * ({@see self::__debugInfo()}) and `json_encode()` / log context normalizers ({@see self::jsonSerialize()}) show
- * `[redacted]`, and serialization is refused. Read them with the dedicated getters only.
+ * Secrets never leave the object by accident: each one is held in a {@see SensitiveValue} (no dumpable property), so
+ * `var_dump()` / `print_r()` / Symfony VarDumper `dump()` and the profiler, and `json_encode()` / log context
+ * normalizers ({@see self::jsonSerialize()}) never show them, and serialization is refused. Read them with the dedicated getters only.
  */
 final readonly class TranslationYamlToolsConfig implements JsonSerializable
 {
@@ -78,17 +79,23 @@ final readonly class TranslationYamlToolsConfig implements JsonSerializable
 
     private const REDACTED = '[redacted]';
 
+    /** Characters Symfony HttpClient decodes back after RFC 3986 query encoding. */
+    private const SYMFONY_QUERY_DECODE = [
+        '%21' => '!', '%24' => '$', '%28' => '(', '%29' => ')', '%2A' => '*', '%2F' => '/',
+        '%3A' => ':', '%3B' => ';', '%40' => '@', '%5B' => '[', '%5D' => ']',
+    ];
+
     private const SECRET_PATTERN = '/^[\x21-\x7E]{1,512}$/D';
 
-    private ?string $deeplAuthKey;
+    private ?SensitiveValue $deeplAuthKey;
 
     private string $deeplEndpoint;
 
-    private ?string $googleTranslateApiKey;
+    private ?SensitiveValue $googleTranslateApiKey;
 
     private string $libreTranslateBaseUrl;
 
-    private ?string $libreTranslateApiKey;
+    private ?SensitiveValue $libreTranslateApiKey;
 
     private float $httpTimeout;
 
@@ -118,11 +125,11 @@ final readonly class TranslationYamlToolsConfig implements JsonSerializable
         ?int $overridesCacheTtl = null,
         ?int $overridesMaxLength = null,
     ) {
-        $this->deeplAuthKey          = $this->blankToNull($deeplAuthKey);
+        $this->deeplAuthKey          = $this->box($deeplAuthKey);
         $this->deeplEndpoint         = $this->blankToNull($deeplEndpoint) ?? self::DEEPL_PRO_ENDPOINT;
-        $this->googleTranslateApiKey = $this->blankToNull($googleTranslateApiKey);
+        $this->googleTranslateApiKey = $this->box($googleTranslateApiKey);
         $this->libreTranslateBaseUrl = $this->blankToNull($libreTranslateBaseUrl) ?? self::DEFAULT_LIBRETRANSLATE_BASE_URL;
-        $this->libreTranslateApiKey  = $this->blankToNull($libreTranslateApiKey);
+        $this->libreTranslateApiKey  = $this->box($libreTranslateApiKey);
         $this->httpTimeout           = $httpTimeout === null || !is_finite((float) $httpTimeout)
             ? self::DEFAULT_HTTP_TIMEOUT
             : min(self::MAX_HTTP_TIMEOUT, max(self::MIN_HTTP_TIMEOUT, (float) $httpTimeout));
@@ -152,11 +159,11 @@ final readonly class TranslationYamlToolsConfig implements JsonSerializable
         ?int $overridesMaxLength = null,
     ): self {
         return new self(
-            $this->blankToNull($deeplAuthKey) ?? $this->deeplAuthKey,
+            $this->blankToNull($deeplAuthKey) ?? $this->deeplAuthKey?->reveal(),
             $this->blankToNull($deeplEndpoint) ?? $this->deeplEndpoint,
-            $this->blankToNull($googleTranslateApiKey) ?? $this->googleTranslateApiKey,
+            $this->blankToNull($googleTranslateApiKey) ?? $this->googleTranslateApiKey?->reveal(),
             $this->blankToNull($libreTranslateBaseUrl) ?? $this->libreTranslateBaseUrl,
-            $this->blankToNull($libreTranslateApiKey) ?? $this->libreTranslateApiKey,
+            $this->blankToNull($libreTranslateApiKey) ?? $this->libreTranslateApiKey?->reveal(),
             $httpTimeout ?? $this->httpTimeout,
             $minIntervalMs ?? $this->minIntervalMs,
             $maxRequestsPerRun ?? $this->maxRequestsPerRun,
@@ -170,7 +177,7 @@ final readonly class TranslationYamlToolsConfig implements JsonSerializable
      */
     public function deeplAuthKey(): string
     {
-        return $this->validSecret($this->deeplAuthKey);
+        return $this->validSecret($this->deeplAuthKey?->reveal());
     }
 
     /**
@@ -194,7 +201,7 @@ final readonly class TranslationYamlToolsConfig implements JsonSerializable
      */
     public function googleTranslateApiKey(): string
     {
-        return $this->validSecret($this->googleTranslateApiKey);
+        return $this->validSecret($this->googleTranslateApiKey?->reveal());
     }
 
     /**
@@ -210,7 +217,7 @@ final readonly class TranslationYamlToolsConfig implements JsonSerializable
      */
     public function libreTranslateApiKey(): string
     {
-        return $this->validSecret($this->libreTranslateApiKey);
+        return $this->validSecret($this->libreTranslateApiKey?->reveal());
     }
 
     /**
@@ -261,9 +268,9 @@ final readonly class TranslationYamlToolsConfig implements JsonSerializable
     public function secretProblem(string $setting): ?string
     {
         $value = match ($setting) {
-            TranslationYamlToolsSettings::DEEPL_AUTH_KEY           => $this->deeplAuthKey,
-            TranslationYamlToolsSettings::GOOGLE_TRANSLATE_API_KEY => $this->googleTranslateApiKey,
-            TranslationYamlToolsSettings::LIBRETRANSLATE_API_KEY   => $this->libreTranslateApiKey,
+            TranslationYamlToolsSettings::DEEPL_AUTH_KEY           => $this->deeplAuthKey?->reveal(),
+            TranslationYamlToolsSettings::GOOGLE_TRANSLATE_API_KEY => $this->googleTranslateApiKey?->reveal(),
+            TranslationYamlToolsSettings::LIBRETRANSLATE_API_KEY   => $this->libreTranslateApiKey?->reveal(),
             default                                                => throw new LogicException('Not a secret setting: ' . $setting),
         };
 
@@ -280,13 +287,14 @@ final readonly class TranslationYamlToolsConfig implements JsonSerializable
      */
     public function redact(string $message): string
     {
-        foreach ([$this->deeplAuthKey, $this->googleTranslateApiKey, $this->libreTranslateApiKey] as $secret) {
+        foreach ([$this->deeplAuthKey?->reveal(), $this->googleTranslateApiKey?->reveal(), $this->libreTranslateApiKey?->reveal()] as $secret) {
             if ($secret !== null) {
                 // Raw, URL-encoded (query strings) and JSON-escaped (response bodies) forms.
                 $message = str_replace(array_values(array_unique([
                     $secret,
                     rawurlencode($secret),
                     urlencode($secret),
+                    $this->symfonyQueryEncode($secret),
                     substr(json_encode($secret, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR), 1, -1),
                     substr(json_encode($secret, JSON_THROW_ON_ERROR), 1, -1),
                 ])), self::REDACTED, $message);
@@ -314,11 +322,11 @@ final readonly class TranslationYamlToolsConfig implements JsonSerializable
     public function jsonSerialize(): array
     {
         return [
-            TranslationYamlToolsSettings::DEEPL_AUTH_KEY                           => $this->deeplAuthKey === null ? '' : self::REDACTED,
+            TranslationYamlToolsSettings::DEEPL_AUTH_KEY                           => $this->deeplAuthKey instanceof SensitiveValue ? self::REDACTED : '',
             TranslationYamlToolsSettings::DEEPL_ENDPOINT                           => $this->deeplEndpoint,
-            TranslationYamlToolsSettings::GOOGLE_TRANSLATE_API_KEY                 => $this->googleTranslateApiKey === null ? '' : self::REDACTED,
+            TranslationYamlToolsSettings::GOOGLE_TRANSLATE_API_KEY                 => $this->googleTranslateApiKey instanceof SensitiveValue ? self::REDACTED : '',
             TranslationYamlToolsSettings::LIBRETRANSLATE_BASE_URL                  => $this->libreTranslateBaseUrl,
-            TranslationYamlToolsSettings::LIBRETRANSLATE_API_KEY                   => $this->libreTranslateApiKey === null ? '' : self::REDACTED,
+            TranslationYamlToolsSettings::LIBRETRANSLATE_API_KEY                   => $this->libreTranslateApiKey instanceof SensitiveValue ? self::REDACTED : '',
             TranslationYamlToolsSettings::MACHINE_TRANSLATION_HTTP_TIMEOUT         => $this->httpTimeout,
             TranslationYamlToolsSettings::MACHINE_TRANSLATION_MIN_INTERVAL_MS      => $this->minIntervalMs,
             TranslationYamlToolsSettings::MACHINE_TRANSLATION_MAX_REQUESTS_PER_RUN => $this->maxRequestsPerRun,
@@ -335,6 +343,22 @@ final readonly class TranslationYamlToolsConfig implements JsonSerializable
     public function __serialize(): array
     {
         throw new LogicException(self::class . ' holds secrets and cannot be serialized.');
+    }
+
+    private function box(#[SensitiveParameter] ?string $value): ?SensitiveValue
+    {
+        $value = $this->blankToNull($value);
+
+        return $value === null ? null : new SensitiveValue($value);
+    }
+
+    /**
+     * The form Symfony HttpClient gives a value in a query string (`query` option): RFC 3986 encoding with a few
+     * characters decoded back (HttpClientTrait::mergeQueryString), e.g. `a/b+c` -> `a/b%2Bc` (audit ZFK-L3).
+     */
+    private function symfonyQueryEncode(#[SensitiveParameter] string $value): string
+    {
+        return strtr(rawurlencode($value), self::SYMFONY_QUERY_DECODE);
     }
 
     private function blankToNull(?string $value): ?string

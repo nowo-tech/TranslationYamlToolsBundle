@@ -49,6 +49,8 @@
 | `libretranslate_api_key` | `string` | `''` | Optional API key when your LibreTranslate instance requires one; leave empty for open public endpoints. |
 | `libretranslate_allowed_hosts` | `list<string>` | `[libretranslate.com]` | Hostname allowlist for **`libretranslate_base_url`** (SSRF mitigation). Subdomains of a listed host are allowed. |
 | `libretranslate_allow_http` | `bool` | `false` | When **`true`**, allows `http://` LibreTranslate URLs (local/dev only). Default is HTTPS-only. |
+| `libretranslate_allow_custom_port` | `bool` | `false` | Since 1.20: when **`true`**, `libretranslate_base_url` may use a non-default port (e.g. a self-hosted `:5000`). Literal boolean, env-only security switch. |
+| `libretranslate_allow_private_network` | `bool` | `false` | Since 1.20: when **`false`** (default) LibreTranslate requests go through Symfony's `NoPrivateNetworkHttpClient`, so private, loopback and link-local addresses (also after DNS resolution) are refused. Set **`true`** for a self-hosted server in Docker or on the LAN. Literal boolean, env-only security switch. |
 | `machine_translation_locale_map` | `array<string, string>` | `{}` | Map **Symfony locale** identifiers to the **exact** `source` / `target` language code sent to the active backend (Google, DeepL, LibreTranslate). Keys are matched after normalizing case and `-` / `_` (e.g. `pt_BR`, `pt-br`, `PT_BR` share one entry). Values are sent **as-is**—use the format your provider expects (e.g. LibreTranslate `pt-br`, DeepL `PT-BR`, Google `pt-BR`). |
 | `missing_translation_log` | `array` | see below | Runtime missing-key log (Doctrine). Use `missing_translation_log: false` to disable the subtree explicitly. |
 | `missing_translation_log.enabled` | `bool` | `false` | When **`true`**, decorates **`translator`**, records missing keys per request / command / message, flushes on **`kernel.terminate`**, **`console.terminate`** and after each Messenger worker message (**`WorkerMessageHandledEvent`** / **`WorkerMessageFailedEvent`**), all at priority **`-1024`**. `missing_translation_log: ~` and `missing_translation_log: true` enable it (same as `enabled: true`). Persistence errors are logged and not rethrown (safe for FrankenPHP worker mode without `kernel.reset` — see [FRANKENPHP-WORKER-AUDIT](FRANKENPHP-WORKER-AUDIT.md)). In the usual **`index.php`** flow, **`terminate`** runs **after** **`$response->send()`**, so the client has already received the response body; the process may still run DB or Messenger work during terminate. Requires **`doctrine/orm`** and **`doctrine/doctrine-bundle`**; the bundle **prepends** ORM mapping for **`MissingTranslationLog`**; its table-prefix metadata listener is registered for every Doctrine connection (no longer only `default`). |
@@ -150,6 +152,8 @@ The same list is available in code as `TranslationYamlToolsSettings::SETTINGS` /
 | `machine_translator_by_locale` | map | `{}` | no | yes | compile-time wiring |
 | `libretranslate_allowed_hosts` | list | `[libretranslate.com]` | no | yes | security control (SSRF allowlist) |
 | `libretranslate_allow_http` | bool | `false` | no | yes | security control |
+| `libretranslate_allow_custom_port` | bool | `false` | no | yes | security control |
+| `libretranslate_allow_private_network` | bool | `false` | no | yes | security control (SSRF) |
 | `missing_translation_log.enabled` | bool | `false` | no | yes | compile-time wiring (services, mapping) |
 | `missing_translation_log.web_ui.enabled` | bool | `false` | no | yes | compile-time wiring (routes) |
 | `missing_translation_log.web_ui.security.allow_unauthenticated` | bool | `false` | no | yes | security control |
@@ -170,7 +174,12 @@ nowo_translation_yaml_tools:
 
 The bundle then registers the `translation_yaml_tools` section (Pro / Free DeepL plan as a choice, the three keys as encrypted secrets, the URL, timeout, pacing and limits with the same ranges as the clamps). Leave a field empty to keep using this configuration / env. A host that does not set `source: instance_settings` sees no change, even with Instance Settings installed. If the store cannot be read, the configured values apply and a warning is logged (exception class only, never a value).
 
-A DeepL endpoint from the database must be one of the official URLs, so a database edit cannot send the key to another host; any other URL (a local mock, a proxy) stays possible through `deepl_endpoint` in YAML / env. A LibreTranslate URL from the database is checked on every call against `libretranslate_allowed_hosts` and `libretranslate_allow_http`, which stay env-only. That allowlist also accepts subdomains of a listed host: list the exact LibreTranslate host, not a parent domain whose subdomains someone else could control.
+Outbound endpoints are guarded by the bundle whatever the provider (REQ-RUNTIME-004 rule 8):
+
+- **DeepL**: the translator sends the key only to an official DeepL URL (`https://api.deepl.com/v2/translate`, `https://api-free.deepl.com/v2/translate`) or to exactly the `deepl_endpoint` configured in YAML / env (env-only, trusted: a local mock or a proxy). Any other endpoint from Instance Settings or a host provider is refused before a request is sent. The Instance Settings provider also drops a non-official stored endpoint and logs a warning (without the value).
+- **LibreTranslate**: the URL (from YAML or the database) is checked on every call against the env-only `libretranslate_allowed_hosts`, `libretranslate_allow_http` and `libretranslate_allow_custom_port`. It must be an origin plus an optional plain path: no query, fragment, userinfo, percent-encoding, backslash, whitespace or non-ASCII characters, and a canonical ASCII host. The allowlist also accepts subdomains of a listed host: list the exact LibreTranslate host, not a parent domain whose subdomains someone else could control. Private, loopback and link-local targets are blocked unless `libretranslate_allow_private_network` is true.
+- **Google**: fixed endpoint.
+- **Redirects** are never followed (`max_redirects: 0`) on the three backends: a 3xx answer is a failure, so the key and the text are not re-sent to the `Location` host.
 
 Rotating a key: create the new key at the provider, save it in the section (or the env), then revoke the old one at the provider. The next request uses the new key; there is no inbound credential to keep valid for a window.
 
@@ -208,7 +217,7 @@ final class DatabaseTranslationToolsSettings implements TranslationYamlToolsConf
 `TranslationYamlToolsConfig` validates every value whatever the provider: numbers are clamped to the ranges above (a non-finite timeout falls back to 30 s), URLs must be absolute `http(s)` URLs without credentials or fragment, and a key must be 1–512 printable characters without spaces.
 
 - A **missing or invalid DeepL key fails closed**: no request is sent and the exception says which setting to fix, never the key (same for Google; an invalid LibreTranslate key, which is optional, also fails closed).
-- Keys never leave the value object by accident: dumps and `json_encode` (log context) show `[redacted]`, serialization is refused, and error texts from the HTTP client or the API (which can quote the request URL, such as Google's `?key=`) are redacted before they are thrown.
+- Keys never leave the value object by accident: each key is held in a `SensitiveValue` (backed by PHP's `SensitiveParameterValue`), so `var_dump()`, `print_r()`, `var_export()`, Symfony VarDumper (`dump()`, `dd()`, the profiler) and `json_encode` (log context) never show it; serialization is refused. Error texts from the HTTP client or the API (which can quote the request URL, such as Google's `?key=`, or echo the body) are redacted before they are thrown: raw, `rawurlencode`, `urlencode`, Symfony HttpClient's query form and JSON-escaped forms.
 
 ## Web UI layout and theme (REQ-UI-003)
 

@@ -56,6 +56,14 @@ final class LiteralBooleanSwitchesTest extends TestCase
             ['overrides' => ['enabled' => $env]],
             'overrides.enabled',
         ];
+        yield 'libretranslate_allow_private_network' => [
+            ['libretranslate_allow_private_network' => $env],
+            'libretranslate_allow_private_network',
+        ];
+        yield 'libretranslate_allow_custom_port' => [
+            ['libretranslate_allow_custom_port' => $env],
+            'libretranslate_allow_custom_port',
+        ];
     }
 
     /**

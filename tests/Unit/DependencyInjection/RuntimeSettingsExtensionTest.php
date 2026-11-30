@@ -7,6 +7,7 @@ namespace Nowo\TranslationYamlToolsBundle\Tests\Unit\DependencyInjection;
 use Nowo\InstanceSettingsBundle\NowoInstanceSettingsBundle;
 use Nowo\TranslationYamlToolsBundle\DependencyInjection\NowoTranslationYamlToolsExtension;
 use Nowo\TranslationYamlToolsBundle\MachineTranslation\DeeplMachineTranslator;
+use Nowo\TranslationYamlToolsBundle\MachineTranslation\LibreTranslateMachineTranslator;
 use Nowo\TranslationYamlToolsBundle\Settings\ConfiguredTranslationYamlToolsConfigProvider;
 use Nowo\TranslationYamlToolsBundle\Settings\InstanceSettingsTranslationYamlToolsConfigProvider;
 use Nowo\TranslationYamlToolsBundle\Settings\TranslationYamlToolsConfigProviderInterface;
@@ -16,6 +17,7 @@ use PHPUnit\Framework\TestCase;
 use Symfony\Component\Config\Definition\Exception\InvalidConfigurationException;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
 use Symfony\Component\DependencyInjection\Reference;
+use Symfony\Component\HttpClient\NoPrivateNetworkHttpClient;
 
 /**
  * REQ-RUNTIME-004 rules 2 and 4: the configured provider is the default (no BC change); Instance Settings only on
@@ -39,6 +41,36 @@ final class RuntimeSettingsExtensionTest extends TestCase
         $deepl = $container->getDefinition(DeeplMachineTranslator::class)->getArguments();
         self::assertSame('', $deepl['$authKey'], 'The key is no longer a constructor argument fixed at build.');
         self::assertEquals(new Reference(TranslationYamlToolsConfigProviderInterface::class), $deepl['$config']);
+    }
+
+    public function testLibreTranslateGoesThroughNoPrivateNetworkClientByDefault(): void
+    {
+        $container = $this->load([]);
+
+        self::assertSame(NoPrivateNetworkHttpClient::class, $container->getDefinition('nowo_translation_yaml_tools.libretranslate.http_client')->getClass());
+        self::assertEquals(new Reference('nowo_translation_yaml_tools.libretranslate.http_client'), $container->getDefinition(LibreTranslateMachineTranslator::class)->getArgument('$httpClient'));
+        self::assertFalse($container->getParameter('nowo_translation_yaml_tools.libretranslate_allow_custom_port'));
+    }
+
+    public function testPrivateNetworkAndCustomPortSwitches(): void
+    {
+        $container = $this->load([
+            'libretranslate_base_url'              => 'http://libretranslate:5000',
+            'libretranslate_allowed_hosts'         => ['libretranslate'],
+            'libretranslate_allow_http'            => true,
+            'libretranslate_allow_custom_port'     => true,
+            'libretranslate_allow_private_network' => true,
+        ]);
+
+        self::assertFalse($container->hasDefinition('nowo_translation_yaml_tools.libretranslate.http_client'));
+        self::assertTrue($container->getParameter('nowo_translation_yaml_tools.libretranslate_allow_custom_port'));
+    }
+
+    public function testACustomPortNeedsTheSwitch(): void
+    {
+        $this->expectException(InvalidConfigurationException::class);
+        $this->expectExceptionMessage('only the default port');
+        $this->load(['libretranslate_base_url' => 'https://libretranslate.com:5000']);
     }
 
     public function testInstanceSettingsSourceNeedsTheBundle(): void

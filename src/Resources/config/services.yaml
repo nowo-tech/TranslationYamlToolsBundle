@@ -50,6 +50,7 @@ services:
         arguments:
             $allowedHosts: '%nowo_translation_yaml_tools.libretranslate_allowed_hosts%'
             $allowHttp: '%nowo_translation_yaml_tools.libretranslate_allow_http%'
+            $allowCustomPort: '%nowo_translation_yaml_tools.libretranslate_allow_custom_port%'
 
     Nowo\TranslationYamlToolsBundle\MachineTranslation\LibreTranslateMachineTranslator:
         arguments:

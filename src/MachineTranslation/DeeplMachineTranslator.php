@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Nowo\TranslationYamlToolsBundle\MachineTranslation;
 
 use InvalidArgumentException;
+use Nowo\TranslationYamlToolsBundle\Settings\SensitiveValue;
 use Nowo\TranslationYamlToolsBundle\Settings\TranslationYamlToolsConfig;
 use Nowo\TranslationYamlToolsBundle\Settings\TranslationYamlToolsConfigProviderInterface;
 use Nowo\TranslationYamlToolsBundle\Settings\TranslationYamlToolsSettings;
@@ -26,21 +27,26 @@ use const JSON_THROW_ON_ERROR;
  * (REQ-RUNTIME-004), so a key saved in the database applies to the next request without a rebuild. The scalar
  * constructor arguments are used only when no provider is given (direct construction, 1.19 behaviour). A missing or
  * invalid key fails closed: no request is sent and the exception names the setting, never the key. Error texts from
- * the HTTP client or the API are redacted before they are thrown.
+ * the HTTP client or the API are redacted before they are thrown. The endpoint a provider returns must be an official
+ * DeepL URL or exactly the configured `deepl_endpoint` (`$endpointUrl`, env-only); redirects are never followed.
  *
  * @see https://developers.deepl.com/docs/api-reference/translate
  */
 final class DeeplMachineTranslator implements MachineTranslatorInterface
 {
+    /** Constructor key (used without a provider), held so dumps never show it (audit ZFK-L2). */
+    private readonly SensitiveValue $authKey;
+
     public function __construct(
         private readonly HttpClientInterface $httpClient,
         #[SensitiveParameter]
-        private readonly string $authKey,
+        string $authKey,
         private readonly string $endpointUrl,
         private readonly MachineTranslationLocaleMapper $localeMapper,
         private readonly float $httpTimeout = 30.0,
         private readonly ?TranslationYamlToolsConfigProviderInterface $config = null,
     ) {
+        $this->authKey = new SensitiveValue($authKey);
     }
 
     /**
@@ -63,12 +69,19 @@ final class DeeplMachineTranslator implements MachineTranslatorInterface
         if ($endpoint === '') {
             throw new RuntimeException('DeepL endpoint is not an absolute http(s) URL without credentials (deepl_endpoint, see docs/CONFIGURATION.md). No request was sent.');
         }
+        // Rule 8 (audit ZFK-M2): whatever the provider (bundle, Instance Settings or a host alias), the key only goes to
+        // an official DeepL URL or to the deepl_endpoint the host configured in YAML / env (env-only, trusted).
+        if (!TranslationYamlToolsConfig::isOfficialDeeplEndpoint($endpoint) && $endpoint !== $this->endpointUrl) {
+            throw new RuntimeException('DeepL endpoint from the settings provider is neither an official DeepL URL (api.deepl.com / api-free.deepl.com) nor the configured deepl_endpoint. No request was sent.');
+        }
 
         try {
             $response = $this->httpClient->request('POST', $endpoint, [
                 'timeout'      => $config->httpTimeout(),
                 'max_duration' => $config->httpTimeout(),
-                'headers'      => [
+                // Rule 8 (audit ZFK-M1): never follow a redirect; a 3xx is a failure (the key / text are not re-sent).
+                'max_redirects' => 0,
+                'headers'       => [
                     'Authorization' => 'DeepL-Auth-Key ' . $config->deeplAuthKey(),
                     'Content-Type'  => 'application/json',
                 ],
@@ -108,7 +121,7 @@ final class DeeplMachineTranslator implements MachineTranslatorInterface
     private function config(): TranslationYamlToolsConfig
     {
         return $this->config?->current() ?? new TranslationYamlToolsConfig(
-            deeplAuthKey: $this->authKey,
+            deeplAuthKey: $this->authKey->reveal(),
             deeplEndpoint: $this->endpointUrl,
             httpTimeout: $this->httpTimeout,
         );

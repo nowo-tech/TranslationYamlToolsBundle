@@ -72,8 +72,12 @@
         "symfony/messenger": "^7.4 || ^8.0",
         "symfony/security-csrf": "^7.4 || ^8.0",
         "symfony/twig-bundle": "^7.4 || ^8.0",
+        "symfony/var-dumper": "^7.4 || ^8.0",
         "symfony/var-exporter": "^7.4 || ^8.0",
         "vincentlanglet/twig-cs-fixer": "^4.0"
+    },
+    "conflict": {
+        "nowo-tech/instance-settings-bundle": "<1.25"
     },
     "autoload": {
         "psr-4": {

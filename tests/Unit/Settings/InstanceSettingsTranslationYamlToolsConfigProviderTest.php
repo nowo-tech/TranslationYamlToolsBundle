@@ -69,11 +69,18 @@ final class InstanceSettingsTranslationYamlToolsConfigProviderTest extends TestC
         self::assertSame(12, $config->overridesMaxLength());
     }
 
-    public function testADatabaseEndpointOutsideTheOfficialDeeplHostsIsIgnored(): void
+    public function testADatabaseEndpointOutsideTheOfficialDeeplHostsIsIgnoredWithAWarning(): void
     {
         $this->set(TranslationYamlToolsSettings::DEEPL_ENDPOINT, 'https://attacker.example/v2/translate');
+        $logger = $this->logger();
 
-        self::assertSame('http://deepl-mock.test/v2/translate', $this->provider()->current()->deeplEndpoint());
+        $config = (new InstanceSettingsTranslationYamlToolsConfigProvider($this->settings, $this->fallback(), $logger))->current();
+
+        self::assertSame('http://deepl-mock.test/v2/translate', $config->deeplEndpoint());
+        self::assertCount(1, $logger->lines);
+        self::assertStringContainsString('warning', $logger->lines[0]);
+        self::assertStringContainsString('not an official DeepL URL', $logger->lines[0]);
+        self::assertStringNotContainsString('attacker.example', $logger->lines[0]);
     }
 
     public function testInvalidStoredKeyFailsClosed(): void
@@ -97,15 +104,7 @@ final class InstanceSettingsTranslationYamlToolsConfigProviderTest extends TestC
 
     public function testUnreadableStoreFallsBackAndLogsNoValue(): void
     {
-        $logger = new class extends AbstractLogger {
-            /** @var list<string> */
-            public array $lines = [];
-
-            public function log($level, string|Stringable $message, array $context = []): void
-            {
-                $this->lines[] = $level . ' ' . $message . ' ' . json_encode($context, JSON_THROW_ON_ERROR);
-            }
-        };
+        $logger                  = $this->logger();
         $this->settings->failing = true;
 
         $config = (new InstanceSettingsTranslationYamlToolsConfigProvider($this->settings, $this->fallback(), $logger))->current();
@@ -115,6 +114,22 @@ final class InstanceSettingsTranslationYamlToolsConfigProviderTest extends TestC
         self::assertStringContainsString('warning', $logger->lines[0]);
         self::assertStringNotContainsString('secret-db-value', $logger->lines[0]);
         self::assertStringNotContainsString('env-deepl-key', $logger->lines[0]);
+    }
+
+    /**
+     * @return AbstractLogger&object{lines: list<string>}
+     */
+    private function logger(): AbstractLogger
+    {
+        return new class extends AbstractLogger {
+            /** @var list<string> */
+            public array $lines = [];
+
+            public function log($level, string|Stringable $message, array $context = []): void
+            {
+                $this->lines[] = $level . ' ' . $message . ' ' . json_encode($context, JSON_THROW_ON_ERROR);
+            }
+        };
     }
 
     private function provider(): InstanceSettingsTranslationYamlToolsConfigProvider

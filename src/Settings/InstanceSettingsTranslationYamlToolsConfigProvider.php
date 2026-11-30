@@ -8,6 +8,8 @@ use Nowo\InstanceSettingsBundle\Settings\InstanceSettingsInterface;
 use Psr\Log\LoggerInterface;
 use Throwable;
 
+use function trim;
+
 /**
  * {@see TranslationYamlToolsConfigProviderInterface} over the `translation_yaml_tools` Instance Settings section
  * ({@see TranslationYamlToolsSettingsSection}); every field left empty falls back to the bundle configuration
@@ -42,10 +44,15 @@ final readonly class InstanceSettingsTranslationYamlToolsConfigProvider implemen
 
         try {
             $endpoint = $this->string(TranslationYamlToolsSettings::DEEPL_ENDPOINT);
+            if ($endpoint !== null && trim($endpoint) !== '' && !TranslationYamlToolsConfig::isOfficialDeeplEndpoint(trim($endpoint))) {
+                // Audit ZFK-I3: say why the stored value is not used, without the value.
+                $this->logger?->warning('Translation YAML Tools: the stored translation_yaml_tools.deepl_endpoint is not an official DeepL URL and is ignored; using the configured deepl_endpoint.');
+                $endpoint = null;
+            }
 
             return $fallback->with(
                 deeplAuthKey: $this->secret(TranslationYamlToolsSettings::DEEPL_AUTH_KEY),
-                deeplEndpoint: $endpoint !== null && TranslationYamlToolsConfig::isOfficialDeeplEndpoint($endpoint) ? $endpoint : null,
+                deeplEndpoint: $endpoint,
                 googleTranslateApiKey: $this->secret(TranslationYamlToolsSettings::GOOGLE_TRANSLATE_API_KEY),
                 libreTranslateBaseUrl: $this->string(TranslationYamlToolsSettings::LIBRETRANSLATE_BASE_URL),
                 libreTranslateApiKey: $this->secret(TranslationYamlToolsSettings::LIBRETRANSLATE_API_KEY),

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Nowo\TranslationYamlToolsBundle\MachineTranslation;
 
 use InvalidArgumentException;
+use Nowo\TranslationYamlToolsBundle\Settings\SensitiveValue;
 use Nowo\TranslationYamlToolsBundle\Settings\TranslationYamlToolsConfig;
 use Nowo\TranslationYamlToolsBundle\Settings\TranslationYamlToolsConfigProviderInterface;
 use Nowo\TranslationYamlToolsBundle\Settings\TranslationYamlToolsSettings;
@@ -30,16 +31,20 @@ use const JSON_THROW_ON_ERROR;
  */
 final class LibreTranslateMachineTranslator implements MachineTranslatorInterface
 {
+    /** Constructor key (used without a provider), held so dumps never show it (audit ZFK-L2). */
+    private readonly SensitiveValue $apiKey;
+
     public function __construct(
         private readonly HttpClientInterface $httpClient,
         private readonly string $baseUrl,
         #[SensitiveParameter]
-        private readonly string $apiKey,
+        string $apiKey,
         private readonly MachineTranslationLocaleMapper $localeMapper,
         private readonly ?LibreTranslateBaseUrlGuard $baseUrlGuard = null,
         private readonly float $httpTimeout = 30.0,
         private readonly ?TranslationYamlToolsConfigProviderInterface $config = null,
     ) {
+        $this->apiKey = new SensitiveValue($apiKey);
         // With a provider the effective URL is checked before each request instead (translate()).
         if (!$this->config instanceof TranslationYamlToolsConfigProviderInterface) {
             $this->baseUrlGuard?->assertAllowed($this->baseUrl);
@@ -79,8 +84,10 @@ final class LibreTranslateMachineTranslator implements MachineTranslatorInterfac
             $response = $this->httpClient->request('POST', $url, [
                 'timeout'      => $config->httpTimeout(),
                 'max_duration' => $config->httpTimeout(),
-                'headers'      => ['Content-Type' => 'application/json'],
-                'json'         => $payload,
+                // Rule 8 (audit ZFK-M1): never follow a redirect; a 3xx is a failure (the key / text are not re-sent).
+                'max_redirects' => 0,
+                'headers'       => ['Content-Type' => 'application/json'],
+                'json'          => $payload,
             ]);
 
             $status = $response->getStatusCode();
@@ -111,7 +118,7 @@ final class LibreTranslateMachineTranslator implements MachineTranslatorInterfac
     {
         return $this->config?->current() ?? new TranslationYamlToolsConfig(
             libreTranslateBaseUrl: $this->baseUrl,
-            libreTranslateApiKey: $this->apiKey,
+            libreTranslateApiKey: $this->apiKey->reveal(),
             httpTimeout: $this->httpTimeout,
         );
     }
