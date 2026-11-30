@@ -65,6 +65,11 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+### Changed
+
+- Demo: Symfony 8.2.
+
+
 ## [1.20.0] - 2026-11-30
 
 ### Added
