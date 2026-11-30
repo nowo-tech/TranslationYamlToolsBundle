@@ -42,7 +42,7 @@ use const JSON_UNESCAPED_UNICODE;
  * ({@see self::secretProblem()}).
  *
  * Secrets never leave the object by accident: each one is held in a {@see SensitiveValue} (no dumpable property), so
- * `var_dump()` / `print_r()` / Symfony VarDumper `dump()` and the profiler, and `json_encode()` / log context
+ * dumps of the bundle's objects (`var_dump()` / `print_r()` / Symfony VarDumper `dump()`), and `json_encode()` / log context
  * normalizers ({@see self::jsonSerialize()}) never show them, and serialization is refused. Read them with the dedicated getters only.
  */
 final readonly class TranslationYamlToolsConfig implements JsonSerializable

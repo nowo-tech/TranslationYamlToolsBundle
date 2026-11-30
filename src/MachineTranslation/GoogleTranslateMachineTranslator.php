@@ -10,8 +10,8 @@ use Nowo\TranslationYamlToolsBundle\Settings\TranslationYamlToolsConfigProviderI
 use Nowo\TranslationYamlToolsBundle\Settings\TranslationYamlToolsSettings;
 use RuntimeException;
 use SensitiveParameter;
-use Symfony\Contracts\HttpClient\Exception\ExceptionInterface as HttpClientExceptionInterface;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
+use Throwable;
 
 use function is_array;
 use function is_string;
@@ -58,6 +58,10 @@ final class GoogleTranslateMachineTranslator implements MachineTranslatorInterfa
             default                                    => null,
         };
 
+        // Locale errors stay InvalidArgumentException (outside the client try).
+        $source = $this->resolveLocaleForApi($sourceLocale);
+        $target = $this->resolveLocaleForApi($targetLocale);
+
         try {
             $response = $this->httpClient->request('POST', self::ENDPOINT, [
                 'timeout'      => $config->httpTimeout(),
@@ -68,21 +72,21 @@ final class GoogleTranslateMachineTranslator implements MachineTranslatorInterfa
                 'headers'       => ['Content-Type' => 'application/json'],
                 'json'          => [
                     'q'      => [$text],
-                    'source' => $this->resolveLocaleForApi($sourceLocale),
-                    'target' => $this->resolveLocaleForApi($targetLocale),
+                    'source' => $source,
+                    'target' => $target,
                     'format' => 'text',
                 ],
             ]);
 
-            $status = $response->getStatusCode();
-            if ($status < 200 || $status >= 300) {
-                throw new RuntimeException($config->redact(sprintf('Google Translate HTTP %d: %s', $status, $response->getContent(false))));
-            }
-
-            $content = $response->getContent();
-        } catch (HttpClientExceptionInterface $e) {
-            // No previous exception: its message may quote the request URL, which carries the key.
+            $status  = $response->getStatusCode();
+            $content = $response->getContent(false);
+        } catch (Throwable $e) {
+            // Any client failure (audit ZFK-v-I2): redacted, no previous exception (its trace holds the options).
             throw new RuntimeException($config->redact('Google Translate request failed: ' . $e->getMessage()));
+        }
+
+        if ($status < 200 || $status >= 300) {
+            throw new RuntimeException($config->redact(sprintf('Google Translate HTTP %d: %s', $status, $content)));
         }
 
         /** @var array<string, mixed> $data */

@@ -48,7 +48,9 @@ final class RuntimeSettingsExtensionTest extends TestCase
         $container = $this->load([]);
 
         self::assertSame(NoPrivateNetworkHttpClient::class, $container->getDefinition('nowo_translation_yaml_tools.libretranslate.http_client')->getClass());
-        self::assertEquals(new Reference('nowo_translation_yaml_tools.libretranslate.http_client'), $container->getDefinition(LibreTranslateMachineTranslator::class)->getArgument('$httpClient'));
+        $translator = $container->getDefinition(LibreTranslateMachineTranslator::class);
+        self::assertEquals(new Reference('nowo_translation_yaml_tools.libretranslate.http_client'), $translator->getArgument('$untrustedHttpClient'));
+        self::assertArrayNotHasKey('$httpClient', $translator->getArguments(), 'The configured URL keeps the plain (autowired) client.');
         self::assertFalse($container->getParameter('nowo_translation_yaml_tools.libretranslate_allow_custom_port'));
     }
 
@@ -66,11 +68,16 @@ final class RuntimeSettingsExtensionTest extends TestCase
         self::assertTrue($container->getParameter('nowo_translation_yaml_tools.libretranslate_allow_custom_port'));
     }
 
-    public function testACustomPortNeedsTheSwitch(): void
+    public function testAConfiguredSelfHostedUrlCompilesWithoutTheNewSwitches(): void
     {
-        $this->expectException(InvalidConfigurationException::class);
-        $this->expectExceptionMessage('only the default port');
-        $this->load(['libretranslate_base_url' => 'https://libretranslate.com:5000']);
+        // Audit ZFK-v-L2: a 1.19 host with a self-hosted LibreTranslate keeps working without the new switches.
+        $container = $this->load([
+            'libretranslate_base_url'      => 'http://libretranslate:5000',
+            'libretranslate_allowed_hosts' => ['libretranslate'],
+            'libretranslate_allow_http'    => true,
+        ]);
+
+        self::assertSame('http://libretranslate:5000', $container->getParameter('nowo_translation_yaml_tools.libretranslate_base_url'));
     }
 
     public function testInstanceSettingsSourceNeedsTheBundle(): void

@@ -295,11 +295,13 @@ final class NowoTranslationYamlToolsExtension extends Extension implements Prepe
         $loader = new YamlFileLoader($container, new FileLocator(__DIR__ . '/../Resources/config'));
         $loader->load('services.yaml');
         if (!$ltAllowPrivateNetwork) {
-            // Private, loopback and link-local targets (also after DNS resolution) are refused for LibreTranslate.
+            // Audit ZFK-v-L2 (option b): only a LibreTranslate URL that differs from the configured one (Instance Settings
+            // or a host provider) goes through this client: private, loopback and link-local targets (also after DNS
+            // resolution) are refused. The configured URL keeps the plain client (1.19 behaviour).
             $container->register('nowo_translation_yaml_tools.libretranslate.http_client', NoPrivateNetworkHttpClient::class)
                 ->setArguments([new Reference(HttpClientInterface::class)]);
             $container->getDefinition(LibreTranslateMachineTranslator::class)
-                ->setArgument('$httpClient', new Reference('nowo_translation_yaml_tools.libretranslate.http_client'));
+                ->setArgument('$untrustedHttpClient', new Reference('nowo_translation_yaml_tools.libretranslate.http_client'));
         }
         /** @var array{source: string} $runtimeSettings */
         $runtimeSettings = $config['runtime_settings'];

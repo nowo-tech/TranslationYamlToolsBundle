@@ -11,8 +11,8 @@ use Nowo\TranslationYamlToolsBundle\Settings\TranslationYamlToolsConfigProviderI
 use Nowo\TranslationYamlToolsBundle\Settings\TranslationYamlToolsSettings;
 use RuntimeException;
 use SensitiveParameter;
-use Symfony\Contracts\HttpClient\Exception\ExceptionInterface as HttpClientExceptionInterface;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
+use Throwable;
 
 use function is_string;
 use function sprintf;
@@ -43,6 +43,7 @@ final class LibreTranslateMachineTranslator implements MachineTranslatorInterfac
         private readonly ?LibreTranslateBaseUrlGuard $baseUrlGuard = null,
         private readonly float $httpTimeout = 30.0,
         private readonly ?TranslationYamlToolsConfigProviderInterface $config = null,
+        private readonly ?HttpClientInterface $untrustedHttpClient = null,
     ) {
         $this->apiKey = new SensitiveValue($apiKey);
         // With a provider the effective URL is checked before each request instead (translate()).
@@ -65,8 +66,13 @@ final class LibreTranslateMachineTranslator implements MachineTranslatorInterfac
             throw new RuntimeException('LibreTranslate API key is invalid: it must be 1 to 512 printable characters without spaces. No request was sent (the key is not shown).');
         }
 
+        // Audit ZFK-v-L2 (option b): the exact configured libretranslate_base_url (YAML / env, env-only) is trusted as in
+        // 1.19. A different URL came from Instance Settings or a host provider: strict guard (rule 8) and the client
+        // that blocks private networks (unless libretranslate_allow_private_network).
         $baseUrl = $config->libreTranslateBaseUrl();
-        $this->baseUrlGuard?->assertAllowed($baseUrl);
+        $trusted = $baseUrl === $this->baseUrl;
+        $this->baseUrlGuard?->assertAllowed($baseUrl, !$trusted);
+        $client = $trusted ? $this->httpClient : ($this->untrustedHttpClient ?? $this->httpClient);
 
         $url     = rtrim($baseUrl, '/') . '/translate';
         $payload = [
@@ -81,7 +87,7 @@ final class LibreTranslateMachineTranslator implements MachineTranslatorInterfac
         }
 
         try {
-            $response = $this->httpClient->request('POST', $url, [
+            $response = $client->request('POST', $url, [
                 'timeout'      => $config->httpTimeout(),
                 'max_duration' => $config->httpTimeout(),
                 // Rule 8 (audit ZFK-M1): never follow a redirect; a 3xx is a failure (the key / text are not re-sent).
@@ -90,14 +96,15 @@ final class LibreTranslateMachineTranslator implements MachineTranslatorInterfac
                 'json'          => $payload,
             ]);
 
-            $status = $response->getStatusCode();
-            if ($status < 200 || $status >= 300) {
-                throw new RuntimeException($config->redact(sprintf('LibreTranslate HTTP %d: %s', $status, $response->getContent(false))));
-            }
-
-            $content = $response->getContent();
-        } catch (HttpClientExceptionInterface $e) {
+            $status  = $response->getStatusCode();
+            $content = $response->getContent(false);
+        } catch (Throwable $e) {
+            // Any client failure (audit ZFK-v-I2): redacted, no previous exception (its trace holds the options).
             throw new RuntimeException($config->redact('LibreTranslate request failed: ' . $e->getMessage()));
+        }
+
+        if ($status < 200 || $status >= 300) {
+            throw new RuntimeException($config->redact(sprintf('LibreTranslate HTTP %d: %s', $status, $content)));
         }
 
         /** @var array<string, mixed> $data */

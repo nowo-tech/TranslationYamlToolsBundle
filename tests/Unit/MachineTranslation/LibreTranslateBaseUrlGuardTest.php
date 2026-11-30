@@ -39,18 +39,22 @@ final class LibreTranslateBaseUrlGuardTest extends TestCase
 
     public function testAllowsHttpWhenEnabled(): void
     {
-        $guard = new LibreTranslateBaseUrlGuard(['localhost'], true, true);
+        // The configured URL (non-strict, 1.19 checks): any port, any path.
+        $guard = new LibreTranslateBaseUrlGuard(['localhost'], true);
         $guard->assertAllowed('http://localhost:5000');
-        $guard->assertAllowed('http://localhost:80/libre/');
+        $guard->assertAllowed('http://localhost:5000/libre?x=1');
+
+        // A database / provider URL (strict) needs the port switch.
+        (new LibreTranslateBaseUrlGuard(['localhost'], true, true))->assertAllowed('http://localhost:5000/libre/', true);
         $this->addToAssertionCount(1);
     }
 
     public function testAllowsAPlainPathAndTheDefaultPort(): void
     {
         $guard = new LibreTranslateBaseUrlGuard(['libretranslate.com']);
-        $guard->assertAllowed('https://libretranslate.com/');
-        $guard->assertAllowed('https://libretranslate.com:443/api/v1');
-        $guard->assertAllowed('https://xn--bcher-kva.libretranslate.com');
+        $guard->assertAllowed('https://libretranslate.com/', true);
+        $guard->assertAllowed('https://libretranslate.com:443/api/v1', true);
+        $guard->assertAllowed('https://xn--bcher-kva.libretranslate.com', true);
         $this->addToAssertionCount(1);
     }
 
@@ -67,7 +71,8 @@ final class LibreTranslateBaseUrlGuardTest extends TestCase
         yield 'http port on https' => ['https://libretranslate.com:80', 'only the default port'];
         yield 'percent host' => ['https://127.0.0.1%23.libretranslate.com', 'origin plus an optional path'];
         yield 'tab in host' => ["https://evil.com\t.libretranslate.com", 'origin plus an optional path'];
-        yield 'backslash' => ['https://evil.com\\@libretranslate.com', 'origin plus an optional path'];
+        yield 'backslash' => ['https://evil.com\\@libretranslate.com', 'userinfo'];
+        yield 'backslash path' => ['https://libretranslate.com/a\\b', 'origin plus an optional path'];
         yield 'non ascii' => ['https://bücher.libretranslate.com', 'origin plus an optional path'];
         yield 'underscore host' => ['https://evil_.libretranslate.com', 'Invalid LibreTranslate host'];
         yield 'dash label' => ['https://-x.libretranslate.com', 'Invalid LibreTranslate host'];
@@ -82,7 +87,30 @@ final class LibreTranslateBaseUrlGuardTest extends TestCase
         $guard = new LibreTranslateBaseUrlGuard(['libretranslate.com']);
         $this->expectException(InvalidArgumentException::class);
         $this->expectExceptionMessage($message);
-        $guard->assertAllowed($url);
+        $guard->assertAllowed($url, true);
+    }
+
+    public function testCredentialsAreCheckedFirstAndTheUrlIsNeverQuoted(): void
+    {
+        $guard = new LibreTranslateBaseUrlGuard(['libretranslate.com']);
+        foreach (['http://user:fixture-pass@libretranslate.com', 'ftp://user:fixture-pass@libretranslate.com/x'] as $url) {
+            foreach ([false, true] as $strict) {
+                try {
+                    $guard->assertAllowed($url, $strict);
+                    self::fail('userinfo must be refused');
+                } catch (InvalidArgumentException $e) {
+                    self::assertSame('LibreTranslate base URL must not contain userinfo.', $e->getMessage());
+                }
+            }
+        }
+        foreach (['http://libretranslate.com/secret-path', 'https://evil..example/secret-path', 'not-a-url-secret-path'] as $url) {
+            try {
+                $guard->assertAllowed($url);
+                self::fail('must be refused');
+            } catch (InvalidArgumentException $e) {
+                self::assertStringNotContainsString('secret-path', $e->getMessage());
+            }
+        }
     }
 
     public function testRejectsUserinfo(): void

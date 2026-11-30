@@ -5,13 +5,18 @@ declare(strict_types=1);
 namespace Nowo\TranslationYamlToolsBundle\Tests\Unit\MachineTranslation;
 
 use InvalidArgumentException;
+use LogicException;
 use Nowo\TranslationYamlToolsBundle\MachineTranslation\DeeplMachineTranslator;
 use Nowo\TranslationYamlToolsBundle\MachineTranslation\GoogleTranslateMachineTranslator;
 use Nowo\TranslationYamlToolsBundle\MachineTranslation\LibreTranslateBaseUrlGuard;
 use Nowo\TranslationYamlToolsBundle\MachineTranslation\LibreTranslateMachineTranslator;
 use Nowo\TranslationYamlToolsBundle\MachineTranslation\MachineTranslationLocaleMapper;
 use Nowo\TranslationYamlToolsBundle\MachineTranslation\ThrottledMachineTranslator;
+use Nowo\TranslationYamlToolsBundle\Settings\ConfiguredTranslationYamlToolsConfigProvider;
+use Nowo\TranslationYamlToolsBundle\Settings\InstanceSettingsTranslationYamlToolsConfigProvider;
 use Nowo\TranslationYamlToolsBundle\Settings\TranslationYamlToolsConfig;
+use Nowo\TranslationYamlToolsBundle\Settings\TranslationYamlToolsSettings;
+use Nowo\TranslationYamlToolsBundle\Tests\Fixtures\Settings\InMemoryInstanceSettings;
 use Nowo\TranslationYamlToolsBundle\Tests\Fixtures\Settings\MutableConfigProvider;
 use Nowo\TranslationYamlToolsBundle\Tests\Fixtures\Settings\RecordingHttpClient;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -19,9 +24,15 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
 use Symfony\Component\HttpClient\MockHttpClient;
+use Symfony\Component\HttpClient\NoPrivateNetworkHttpClient;
 use Symfony\Component\HttpClient\Response\MockResponse;
+use Symfony\Contracts\HttpClient\HttpClientInterface;
+use Symfony\Contracts\HttpClient\ResponseInterface;
+use Symfony\Contracts\HttpClient\ResponseStreamInterface;
 use Throwable;
 
+use function array_column;
+use function json_encode;
 use function microtime;
 
 /**
@@ -243,6 +254,105 @@ final class RuntimeConfigMachineTranslatorTest extends TestCase
         $translator             = new LibreTranslateMachineTranslator($this->http, 'https://libretranslate.com', '', new MachineTranslationLocaleMapper([]), new LibreTranslateBaseUrlGuard(['lt.example']), 30.0, $this->provider);
 
         self::assertSame('Hola', $translator->translate('Hello', 'en', 'es'));
+    }
+
+    public function testAConfiguredPrivateUrlWithACustomPortUsesThePlainClient(): void
+    {
+        // Audit ZFK-v-L2: the exact configured URL is trusted (1.19): no strict guard, no private-network client.
+        $untrusted              = new RecordingHttpClient();
+        $guard                  = new LibreTranslateBaseUrlGuard(['libretranslate'], true);
+        $this->provider->config = new TranslationYamlToolsConfig(libreTranslateBaseUrl: 'http://libretranslate:5000', libreTranslateApiKey: 'fake-lt-key');
+        $translator             = new LibreTranslateMachineTranslator($this->http, 'http://libretranslate:5000', '', new MachineTranslationLocaleMapper([]), $guard, 30.0, $this->provider, $untrusted);
+
+        self::assertSame('Hola', $translator->translate('Hello', 'en', 'es'));
+        self::assertSame('http://libretranslate:5000/translate', $this->http->requests[0]['url']);
+        self::assertSame(0, $this->http->requests[0]['options']['max_redirects']);
+        self::assertSame([], $untrusted->requests);
+    }
+
+    public function testTheSameUrlFromInstanceSettingsIsRefusedUnlessTheSwitchesAllowIt(): void
+    {
+        $settings                                                                                                              = new InMemoryInstanceSettings();
+        $settings->values[TranslationYamlToolsSettings::SECTION . '.' . TranslationYamlToolsSettings::LIBRETRANSLATE_BASE_URL] = 'http://libretranslate:5000';
+        $provider                                                                                                              = new InstanceSettingsTranslationYamlToolsConfigProvider($settings, new ConfiguredTranslationYamlToolsConfigProvider(libreTranslateBaseUrl: 'https://libretranslate.com'));
+        $untrusted                                                                                                             = new RecordingHttpClient();
+
+        // Default switches: the database URL needs the custom-port switch.
+        $strict = new LibreTranslateMachineTranslator($this->http, 'https://libretranslate.com', '', new MachineTranslationLocaleMapper([]), new LibreTranslateBaseUrlGuard(['libretranslate', 'libretranslate.com'], true), 30.0, $provider, $untrusted);
+        try {
+            $strict->translate('Hello', 'en', 'es');
+            self::fail('A database URL on a custom port must be refused.');
+        } catch (InvalidArgumentException $e) {
+            self::assertStringContainsString('only the default port', $e->getMessage());
+        }
+        self::assertSame([], $untrusted->requests);
+        self::assertSame([], $this->http->requests);
+
+        // With the port switch the request goes through the private-network client (or the plain one when
+        // libretranslate_allow_private_network is true, i.e. no untrusted client wired).
+        $allowed = new LibreTranslateMachineTranslator($this->http, 'https://libretranslate.com', '', new MachineTranslationLocaleMapper([]), new LibreTranslateBaseUrlGuard(['libretranslate', 'libretranslate.com'], true, true), 30.0, $provider, $untrusted);
+        self::assertSame('Hola', $allowed->translate('Hello', 'en', 'es'));
+        self::assertSame(['http://libretranslate:5000/translate'], array_column($untrusted->requests, 'url'));
+        self::assertSame([], $this->http->requests);
+    }
+
+    public function testAPrivateDatabaseUrlIsBlockedByTheNoPrivateNetworkClient(): void
+    {
+        $this->provider->config = new TranslationYamlToolsConfig(libreTranslateBaseUrl: 'https://127.0.0.1');
+        $translator             = new LibreTranslateMachineTranslator($this->http, 'https://libretranslate.com', '', new MachineTranslationLocaleMapper([]), new LibreTranslateBaseUrlGuard(['127.0.0.1', 'libretranslate.com']), 30.0, $this->provider, new NoPrivateNetworkHttpClient($this->http));
+
+        try {
+            $translator->translate('Hello', 'en', 'es');
+            self::fail('A loopback database URL must be blocked.');
+        } catch (RuntimeException $e) {
+            self::assertStringContainsString('is blocked', $e->getMessage());
+        }
+        self::assertSame([], $this->http->requests);
+    }
+
+    #[DataProvider('backends')]
+    public function testAnyClientThrowableIsRethrownRedacted(string $backend): void
+    {
+        // Audit ZFK-v-I2: a host / decorated client throwing something else than an HttpClient exception.
+        $client = new class implements HttpClientInterface {
+            /**
+             * @param array<string, mixed> $options
+             */
+            public function request(string $method, string $url, array $options = []): ResponseInterface
+            {
+                throw new RuntimeException('custom client failure for ' . $url . ' ' . json_encode($options['headers'] ?? []) . ' ' . json_encode($options['json'] ?? []));
+            }
+
+            public function stream(ResponseInterface|iterable $responses, ?float $timeout = null): ResponseStreamInterface
+            {
+                throw new LogicException('unused');
+            }
+
+            /**
+             * @param array<string, mixed> $options
+             */
+            public function withOptions(array $options): static
+            {
+                return $this;
+            }
+        };
+        $this->provider->config = new TranslationYamlToolsConfig(deeplAuthKey: self::KEY, googleTranslateApiKey: 'fake-google-key', libreTranslateBaseUrl: 'https://lt.example', libreTranslateApiKey: 'fake-lt-key');
+        $translator             = match ($backend) {
+            'deepl'  => new DeeplMachineTranslator($client, '', 'https://deepl-mock.test/v2/translate', new MachineTranslationLocaleMapper([]), 30.0, $this->provider),
+            'google' => new GoogleTranslateMachineTranslator($client, '', new MachineTranslationLocaleMapper([]), 30.0, $this->provider),
+            default  => new LibreTranslateMachineTranslator($client, 'https://lt.example', '', new MachineTranslationLocaleMapper([]), null, 30.0, $this->provider),
+        };
+
+        try {
+            $translator->translate('Hello', 'en', 'es');
+            self::fail('The client failure must surface.');
+        } catch (RuntimeException $e) {
+            self::assertStringContainsString('request failed: custom client failure', $e->getMessage());
+            self::assertNull($e->getPrevious());
+            foreach ([self::KEY, 'fake-google-key', 'fake-lt-key'] as $secret) {
+                self::assertStringNotContainsString($secret, $e->getMessage());
+            }
+        }
     }
 
     public function testLibreTranslateErrorsAreRedacted(): void

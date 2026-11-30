@@ -15,7 +15,8 @@ use function is_string;
  * Holds one secret (an API key) without exposing it to dumps (1.20, REQ-RUNTIME-004 rule 7, audit ZFK-L2).
  *
  * The value sits in PHP's {@see SensitiveParameterValue}, which `var_dump()`, `print_r()`, `var_export()`, `(array)`
- * casts and Symfony VarDumper (`dump()`, `dd()`, the profiler) never show; `json_encode()` gives `[redacted]` and
+ * casts and Symfony VarDumper (`dump()`, `dd()`) never show when they dump the bundle's objects (Symfony's HTTP client
+ * profiler panel still records outgoing requests in dev); `json_encode()` gives `[redacted]` and
  * serialization is refused. Immutable, no static state (worker-safe). Read it with {@see self::reveal()} only where
  * the secret is sent.
  */

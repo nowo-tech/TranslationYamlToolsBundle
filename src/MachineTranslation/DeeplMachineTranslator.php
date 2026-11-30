@@ -11,8 +11,8 @@ use Nowo\TranslationYamlToolsBundle\Settings\TranslationYamlToolsConfigProviderI
 use Nowo\TranslationYamlToolsBundle\Settings\TranslationYamlToolsSettings;
 use RuntimeException;
 use SensitiveParameter;
-use Symfony\Contracts\HttpClient\Exception\ExceptionInterface as HttpClientExceptionInterface;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
+use Throwable;
 
 use function is_array;
 use function is_string;
@@ -75,6 +75,10 @@ final class DeeplMachineTranslator implements MachineTranslatorInterface
             throw new RuntimeException('DeepL endpoint from the settings provider is neither an official DeepL URL (api.deepl.com / api-free.deepl.com) nor the configured deepl_endpoint. No request was sent.');
         }
 
+        // Locale errors stay InvalidArgumentException (outside the client try).
+        $sourceLang = $this->resolveLangForApi($sourceLocale);
+        $targetLang = $this->resolveLangForApi($targetLocale);
+
         try {
             $response = $this->httpClient->request('POST', $endpoint, [
                 'timeout'      => $config->httpTimeout(),
@@ -87,20 +91,20 @@ final class DeeplMachineTranslator implements MachineTranslatorInterface
                 ],
                 'json' => [
                     'text'        => [$text],
-                    'source_lang' => $this->resolveLangForApi($sourceLocale),
-                    'target_lang' => $this->resolveLangForApi($targetLocale),
+                    'source_lang' => $sourceLang,
+                    'target_lang' => $targetLang,
                 ],
             ]);
 
-            $status = $response->getStatusCode();
-            if ($status < 200 || $status >= 300) {
-                throw new RuntimeException($config->redact(sprintf('DeepL HTTP %d: %s', $status, $response->getContent(false))));
-            }
-
-            $content = $response->getContent();
-        } catch (HttpClientExceptionInterface $e) {
-            // No previous exception: its message may quote the request (URL, headers).
+            $status  = $response->getStatusCode();
+            $content = $response->getContent(false);
+        } catch (Throwable $e) {
+            // Any client failure (audit ZFK-v-I2): redacted, no previous exception (its trace holds the options).
             throw new RuntimeException($config->redact('DeepL request failed: ' . $e->getMessage()));
+        }
+
+        if ($status < 200 || $status >= 300) {
+            throw new RuntimeException($config->redact(sprintf('DeepL HTTP %d: %s', $status, $content)));
         }
 
         /** @var array<string, mixed> $data */
