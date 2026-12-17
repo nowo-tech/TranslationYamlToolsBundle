@@ -7,7 +7,7 @@ COMPOSE_BIN := $(shell docker compose version >/dev/null 2>&1 && echo "docker co
 COMPOSE     := $(COMPOSE_BIN) -f $(COMPOSE_FILE)
 SERVICE_PHP := php
 
-.PHONY: help up down down-dev build shell install test test-coverage test-coverage-100 coverage-check cs-check cs-fix qa clean release-check release-check-demos demo-smoke composer-sync rector rector-dry phpstan igor update validate validate-translations validate-translations-demos assets check-no-cursor-coauthor check-open-prs strip-cursor-coauthor-from-history setup-hooks check-twig-extra check-no-raw-html-form
+.PHONY: test-with-db test-coverage-with-db db-up db-down help up down down-dev build shell install test test-coverage test-coverage-100 coverage-check cs-check cs-fix qa clean release-check release-check-demos demo-smoke composer-sync rector rector-dry phpstan igor update validate validate-translations validate-translations-demos assets check-no-cursor-coauthor check-open-prs strip-cursor-coauthor-from-history setup-hooks check-twig-extra check-no-raw-html-form
 
 help:
 	@echo "Translation YAML Tools Bundle"
@@ -22,6 +22,8 @@ help:
 	@echo "  install        composer install (ensure-up)"
 	@echo "  test           PHPUnit"
 	@echo "  test-coverage  PHPUnit + coverage summary"
+	@echo "  test-with-db   Database group on MySQL 8.4 and PostgreSQL 16 (compose profile db, REQ-TEST-005)"
+	@echo "  test-coverage-with-db  Same group with coverage text"
 	@echo "  coverage-check Enforce 100% coverage (REQ-TEST-006)"
 	@echo "  cs-check / cs-fix / rector / rector-dry / phpstan"
 	@echo "  qa             cs-check + test"
@@ -72,6 +74,24 @@ test: ensure-up
 test-coverage: ensure-up
 	$(COMPOSE) exec $(SERVICE_PHP) composer test-coverage | tee coverage-php.txt
 	./.scripts/php-coverage-percent.sh coverage-php.txt
+
+TYT_MYSQL_URL    ?= mysql://root@mysql:3306/tyt_test?serverVersion=8.4.0&charset=utf8mb4
+TYT_POSTGRES_URL ?= postgresql://postgres@postgres:5432/tyt_test?serverVersion=16&charset=utf8
+
+db-up: ensure-up
+	$(COMPOSE) --profile db up -d --wait mysql postgres
+
+db-down:
+	$(COMPOSE) --profile db stop mysql postgres
+
+# REQ-TEST-005: the `database` group (two-connection race tests) on MySQL 8.4 and PostgreSQL 16, as CI does.
+test-with-db: db-up
+	$(COMPOSE) exec -T -e TRANSLATION_YAML_TOOLS_TEST_DATABASE_URL='$(TYT_MYSQL_URL)' $(SERVICE_PHP) vendor/bin/phpunit --no-coverage --group database --fail-on-skipped
+	$(COMPOSE) exec -T -e TRANSLATION_YAML_TOOLS_TEST_DATABASE_URL='$(TYT_POSTGRES_URL)' $(SERVICE_PHP) vendor/bin/phpunit --no-coverage --group database --fail-on-skipped
+
+test-coverage-with-db: db-up
+	$(COMPOSE) exec -T -e TRANSLATION_YAML_TOOLS_TEST_DATABASE_URL='$(TYT_MYSQL_URL)' $(SERVICE_PHP) vendor/bin/phpunit --group database --coverage-text
+	$(COMPOSE) exec -T -e TRANSLATION_YAML_TOOLS_TEST_DATABASE_URL='$(TYT_POSTGRES_URL)' $(SERVICE_PHP) vendor/bin/phpunit --group database --coverage-text
 
 test-coverage-100: test-coverage
 	$(COMPOSE) exec -T $(SERVICE_PHP) php scripts/check-coverage.php coverage.xml --min-percent=100

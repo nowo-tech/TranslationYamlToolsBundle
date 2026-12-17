@@ -139,7 +139,7 @@ As a maintainer, I record runtime missing translation keys in Doctrine and revie
 
 ## Success Criteria
 
-- **SC-001**: 115/115 production files mapped in [`code-inventory.md`](code-inventory.md).
+- **SC-001**: 122/122 production files mapped in [`code-inventory.md`](code-inventory.md).
 - **SC-002**: Config keys documented in `CONFIGURATION.md` match `Configuration.php`.
 - **SC-003**: PHPUnit passes for tree analyzer, sorter, and recorder.
 - **SC-004**: Demo Symfony 8 enables missing log + Web UI without manual wiring errors.
