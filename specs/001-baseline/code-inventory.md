@@ -2,7 +2,7 @@
 
 **Baseline spec**: [`spec.md`](spec.md)  
 **Package**: `nowo-tech/translation-yaml-tools-bundle`  
-**Last audited**: 2026-11-16 (text overrides 002 and strict parity 003 folded into the baseline; audit: `git ls-files src | wc -l` → 113; 1.19 concurrency units → 115)
+**Last audited**: 2026-12-17 (1.20 runtime settings: 7 files under `Settings/`, `git ls-files src | wc -l` → 122); 2026-11-16 (text overrides 002 and strict parity 003 folded into the baseline; audit: `git ls-files src | wc -l` → 113; 1.19 concurrency units → 115)
 
 Paths are relative to `src/`. Every tracked file under `src/` is a production unit (no build outputs, no co-located tests).
 
@@ -186,6 +186,18 @@ Paths are relative to `src/`. Every tracked file under `src/` is a production un
 | `Concurrency/TranslationYamlToolsWriteUnit.php` | One write unit per bundle write (transaction-doctrine runner per manager kind, in-place replays) | FR-CONC-001 |
 | `EventListener/TranslationYamlToolsConflictListener.php` | 409 / 503 + `X-Conflict-Code` on the Web UI routes | FR-CONC-002 |
 
+## Runtime settings (1.20, REQ-RUNTIME-004)
+
+| Source file | Spec section | Requirement IDs |
+| --- | --- | --- |
+| `Settings/TranslationYamlToolsConfigProviderInterface.php` | Runtime settings port ([`005`](../005-runtime-settings/spec.md)) | FR-001, FR-004 |
+| `Settings/ConfiguredTranslationYamlToolsConfigProvider.php` | Runtime settings: default provider (bundle configuration and environment) | FR-002, FR-003 |
+| `Settings/InstanceSettingsTranslationYamlToolsConfigProvider.php` | Runtime settings: Instance Settings provider (`runtime_settings.source: instance_settings`) | FR-002, FR-003 |
+| `Settings/TranslationYamlToolsConfig.php` | Runtime settings: effective values, validated and clamped | FR-008 |
+| `Settings/TranslationYamlToolsSettings.php` | Runtime settings: declared keys, types and secret flags | FR-005 |
+| `Settings/TranslationYamlToolsSettingsSection.php` | Runtime settings: the `translation_yaml_tools` Instance Settings section | FR-005, FR-007 |
+| `Settings/SensitiveValue.php` | Runtime settings: API keys held without exposure in dumps | FR-007 |
+
 ## Coverage summary
 
 | Category | Files | Mapped |
@@ -203,4 +215,5 @@ Paths are relative to `src/`. Every tracked file under `src/` is a production un
 | Web UI pages | 3 | 3 |
 | Private entity manager (1.18) | 10 | 10 |
 | Concurrency (1.19) | 2 | 2 |
-| **Total production sources** | **115** | **115** |
+| Runtime settings (1.20) | 7 | 7 |
+| **Total production sources** | **122** | **122** |

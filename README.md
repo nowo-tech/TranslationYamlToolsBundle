@@ -82,10 +82,7 @@ FrankenPHP worker mode: Supported in production Caddyfile; development uses `Cad
 
 - [Installation](docs/INSTALLATION.md)
 - [Configuration](docs/CONFIGURATION.md)
-- [Concurrency (REQ-RUNTIME-003)](docs/CONCURRENCY.md)
-- [Roadmap](docs/ROADMAP.md)
 - [Usage](docs/USAGE.md)
-- [Templates (UiKit page contract)](docs/TEMPLATES.md)
 - [Contributing](docs/CONTRIBUTING.md)
 - [Code of Conduct](CODE_OF_CONDUCT.md)
 - [Changelog](docs/CHANGELOG.md)
@@ -95,9 +92,12 @@ FrankenPHP worker mode: Supported in production Caddyfile; development uses `Cad
 - [Engram](docs/ENGRAM.md)
 - [Spec-driven development](docs/SPEC-DRIVEN-DEVELOPMENT.md)
 - [GitHub Spec Kit](docs/SPEC-KIT.md)
+- [Roadmap](docs/ROADMAP.md)
 
 ### Additional documentation
 
+- [Concurrency (REQ-RUNTIME-003)](docs/CONCURRENCY.md)
+- [Templates (UiKit page contract)](docs/TEMPLATES.md)
 - [GitHub Actions CI requirements](docs/GITHUB_CI.md)
 - [PSR evaluation (REQ-CS-007)](docs/PSR.md)
 - [Demos](demo/README.md)

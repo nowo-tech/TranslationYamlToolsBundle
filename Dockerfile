@@ -5,9 +5,10 @@ RUN apk add --no-cache \
     git \
     unzip \
     bash \
-    libzip-dev
+    libzip-dev \
+    libpq-dev
 
-RUN docker-php-ext-install -j$(nproc) zip
+RUN docker-php-ext-install -j$(nproc) zip pdo_mysql pdo_pgsql
 
 RUN apk add --no-cache $PHPIZE_DEPS \
     && pecl install pcov \
