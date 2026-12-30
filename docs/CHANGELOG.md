@@ -1004,7 +1004,7 @@ _No PHP changes under **`src/`**; upgrading the Composer package from **0.3.7** 
 - **[USAGE](USAGE.md):** optional **`--locale`**, **`--fix-leaf-prefix`** / **`yaml_tree_leaf_prefix_suffix`**.
 - **[CONFIGURATION](CONFIGURATION.md):** **`yaml_tree_leaf_prefix_suffix`**.
 - **[UPGRADING](UPGRADING.md):** **0.3.3 → 0.3.4**.
-- **[README](README.md):** commands and coverage note.
+- **[README](../README.md):** commands and coverage note.
 
 ## [0.3.3] - 2026-04-15
 
@@ -1030,7 +1030,7 @@ _No PHP changes under **`src/`**; upgrading the Composer package from **0.3.7** 
 
 - **[CONFIGURATION](CONFIGURATION.md):** missing-log **`persistBuffer`** and **0.3.3+** column resolution via metadata.
 - **[UPGRADING](UPGRADING.md):** **0.3.2 → 0.3.3** (no configuration migration).
-- **[README](README.md):** coverage note for **0.3.3+**.
+- **[README](../README.md):** coverage note for **0.3.3+**.
 
 ## [0.3.2] - 2026-04-14
 
