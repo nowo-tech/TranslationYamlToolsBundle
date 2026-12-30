@@ -3,7 +3,7 @@
 **Feature Branch**: `feat/1.20.0-config-provider`  
 **Created**: 2026-11-30  
 **Status**: Implemented (Unreleased, planned 1.20.0)  
-**Input**: REQ-RUNTIME-004 wave 1 (owner 2026-11-30 / 2026-12-02, Beacon D-20261130-06): every env-style setting can come from `.env` or the database through one provider port, without editing the bundle or rebuilding the container. Beacon preloads the DeepL key for v1.186. The bundle rows come from `.uic-work/runtime-settings/INVENTORY.md`: 7 A-R, 1 B-R, plus the `DEEPL_AUTH_KEY` / `GOOGLE_TRANSLATE_API_KEY` env reads.
+**Input**: REQ-RUNTIME-004 wave 1 (owner 2026-11-30 / 2026-12-02, host application D-20261130-06): every env-style setting can come from `.env` or the database through one provider port, without editing the bundle or rebuilding the container. The host application preloads the DeepL key for v1.186. The bundle rows come from `.uic-work/runtime-settings/INVENTORY.md`: 7 A-R, 1 B-R, plus the `DEEPL_AUTH_KEY` / `GOOGLE_TRANSLATE_API_KEY` env reads.
 
 **Related docs**: [`docs/CONFIGURATION.md`](../../docs/CONFIGURATION.md#runtime-settings-req-runtime-004), [`docs/USAGE.md`](../../docs/USAGE.md#runtime-settings-keys-from-env-or-database), [`docs/UPGRADING.md`](../../docs/UPGRADING.md#to-1200)
 
